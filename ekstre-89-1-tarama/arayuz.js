@@ -8,7 +8,7 @@
 
   const T = window.Tarama, X = window.Xlsx;
   const $ = id => document.getElementById(id);
-  const uyg = { rapor: null, odemePlani: null, gecmis: [], pdfler: [], liste: null, sonuc: null, calisiyor: false, eklentiIs: null, klasorAdi: '' };
+  const uyg = { rapor: null, odemePlani: null, hazirListe: null, gecmis: [], pdfler: [], liste: null, sonuc: null, calisiyor: false, eklentiIs: null, klasorAdi: '' };
 
   function el(etiket, ozellik, cocuklar) {
     const e = document.createElement(etiket);
@@ -97,13 +97,21 @@
   // ---------------- 1) Rapor ve geçmiş ----------------
   async function raporGecmisEkle(liste) {
     const notlar = [], hatalar = [];
+    let raporGeldi = false, listeGeldi = false;
     for (const d of liste) {
       try {
         const bayt = new Uint8Array(await d.arrayBuffer());
+        if (/\.xls$/i.test(d.name)) throw new Error('Eski .xls biçimi okunamıyor; dosyayı Excel\'de açıp "Farklı Kaydet › Excel Çalışma Kitabı (.xlsx)" ile kaydedin.');
         if (/\.xlsx$/i.test(d.name)) {
           const rows = X.oku(bayt);
+          if (!rows.length) throw new Error('Dosyanın ilk sayfasında satır yok (boş bir liste ya da rapor).');
           if (T.odemePlaniRaporuMu(rows)) { await odemePlaniAyarla(d.name, rows); notlar.push(`${d.name}: Ödeme Planı Raporu alındı (${rows.length} kayıt).`); }
-          else await raporAyarla(d.name, rows, true);
+          else if (listeDosyasiMi(rows)) {
+            const h = await hazirListeAyarla(d.name, rows); listeGeldi = true;
+            if (!h.kuyruk.length) throw new Error('Listede indirilecek borçlu kalmadı' + (h.tarandi ? ` (${h.tarandi} satır zaten "Tarandı").` : '.'));
+            notlar.push(`${d.name}: hazır liste alındı, ${h.kuyruk.length} borçlu` + (h.tarandi ? `; zaten "Tarandı" olan ${h.tarandi} satır atlandı` : '') + (h.eksik ? `; müşteri/takip no'su olmayan ${h.eksik} satır atlandı` : '') + '.');
+          }
+          else { await raporAyarla(d.name, rows, true); raporGeldi = true; }
         }
         else if (/\.csv$/i.test(d.name)) {
           const metin = metinOku(bayt); const bas = metin.replace(/^﻿/, '').split(/\r?\n/)[0] || '';
@@ -111,14 +119,38 @@
             const gelen = T.gecmisOku(metin); const once = uyg.gecmis.length;
             gecmisKaydet(T.gecmisBirlestir(uyg.gecmis, gelen));
             notlar.push(`${d.name}: ${gelen.length} kayıt tarama geçmişine eklendi (önce ${once}, şimdi ${uyg.gecmis.length}); bu dosyayı bir daha seçmeniz gerekmez.`);
-          } else if (/Müşteri No/.test(bas)) await raporAyarla(d.name, T.csvOku(metin), true);
+          } else if (/Müşteri No/.test(bas)) { await raporAyarla(d.name, T.csvOku(metin), true); raporGeldi = true; }
           else throw new Error('CSV ne Genel Dosya Raporu ne de tarama geçmişi gibi görünüyor.');
-        } else throw new Error('Yalnızca .xlsx (Genel Dosya Raporu, Ödeme Planı Raporu) ve .csv (tarama geçmişi) dosyaları alınır.');
+        } else throw new Error('Yalnızca .xlsx (Bu Hafta Taranacaklar, Genel Dosya Raporu, Ödeme Planı Raporu) ve .csv (tarama geçmişi) dosyaları alınır.');
       } catch (e) { hatalar.push(d.name + ': ' + hataMetni(e)); }
     }
+    // En son bırakılan kazanır: yeni bir Genel Dosya Raporu geldiyse (aynı seferde liste gelmediyse) liste rapordan yeniden kurulur
+    if (raporGeldi && !listeGeldi && uyg.hazirListe) { uyg.hazirListe = null; await kvKoy('hazirListe', null); }
     mesaj('rapor-durum', [...hatalar, ...notlar].join(' '), hatalar.length ? 'hata' : notlar.length ? 'iyi' : '');
     listeyiKur();
   }
+
+  // "Bu Hafta Taranacaklar" Excel'i (Kuyruk sayfası): liste doğrudan bu dosyadan alınır
+  const listeDosyasiMi = rows => !!(rows.length && 'Müşteri No' in rows[0] && ('Takip No (aranacak)' in rows[0] || ('Sıra' in rows[0] && 'Borçlu' in rows[0])));
+  const sayiOku = v => typeof v === 'number' ? v : (parseFloat(String(v ?? '').replace(/\s/g, '').replace(/TL/i, '').replace(/\./g, '').replace(',', '.')) || 0);
+  async function hazirListeAyarla(ad, rows) {
+    const kuyruk = [], gorulen = new Set(); let tarandi = 0, eksik = 0;
+    for (const r of rows) {
+      const no = T.musNo(r['Müşteri No']);
+      const tum = String(r['Tüm Takip Nolar'] ?? r['Takip Nolar'] ?? '').trim();
+      const takip = String(r['Takip No (aranacak)'] ?? r['Takip No'] ?? '').trim() || tum.split(/[,\s]+/)[0] || '';
+      if (!no || !takip) { eksik++; continue; }
+      if (/^Tarandı/i.test(String(r['Durum'] ?? '').trim())) { tarandi++; continue; }
+      if (gorulen.has(no)) continue; gorulen.add(no);
+      const s = parseInt(r['Sıra'], 10);
+      kuyruk.push({ sira: s > 0 ? s : kuyruk.length + 1, no, takip, takipNolar: tum || takip, unvan: String(r['Borçlu'] ?? '').trim(), bakiye: sayiOku(r['Takip Bakiyesi (TL)']), icra: String(r['İcra Dairesi / Dosya'] ?? '').trim(), tip: '', odeme: String(r['Ödeme Planı'] ?? '').trim() });
+    }
+    uyg.hazirListe = { ad, kuyruk, tarih: bugun(), tarandi, eksik };
+    await kvKoy('hazirListe', uyg.hazirListe);
+    return uyg.hazirListe;
+  }
+  // Genel Dosya Raporu yokken analizde borçlu adı / takip no / bakiye hazır listeden alınır
+  const listeMusterileri = () => uyg.hazirListe ? uyg.hazirListe.kuyruk.map(k => ({ MusteriNo: k.no, Unvan: k.unvan, Tip: k.tip || '', TakipNolar: k.takipNolar || k.takip, IcraDosyalar: k.icra || '', Bakiye: k.bakiye || 0, icraAcik: true })) : [];
   async function raporAyarla(ad, rows, kaydet) {
     const kisa = raporKisalt(rows);
     uyg.rapor = { ad, rows: kisa, musteriler: T.musterileriKur(kisa), tarih: kaydet ? bugun() : (uyg.rapor && uyg.rapor.tarih) };
@@ -133,7 +165,8 @@
 
   function listeyiKur() {
     uyg.liste = null; uyg.sonuc = null;
-    if (uyg.rapor) {
+    if (uyg.hazirListe) uyg.liste = { kuyruk: uyg.hazirListe.kuyruk.map(k => ({ ...k })), haric: [], hazir: true };
+    else if (uyg.rapor) {
       const gun = Math.max(0, parseInt($('gun').value, 10) || 0);
       let op = null;
       try { op = opHaritasi(); } catch (e) { mesaj('rapor-durum', 'Ödeme Planı Raporu okunamadı: ' + hataMetni(e), 'hata'); }
@@ -144,9 +177,11 @@
 
   function raporuCiz() {
     const k = $('rapor-bilgi'); k.textContent = '';
-    const r = uyg.rapor, g = uyg.gecmis;
+    const r = uyg.rapor, g = uyg.gecmis, hl = uyg.hazirListe;
+    if (hl) k.appendChild(el('div', { sinif: 'secili' }, [el('strong', { metin: 'Hazır liste: ' }), `${hl.ad} — ${hl.kuyruk.length} borçlu${hl.tarih && hl.tarih !== bugun() ? ' (' + trTarih(hl.tarih) + ' tarihinde seçildi)' : ''}`,
+      el('button', { type: 'button', sinif: 'kaldir', metin: 'Kaldır', 'aria-label': 'Hazır listeyi kaldır', onclick: async () => { uyg.hazirListe = null; await kvKoy('hazirListe', null); mesaj('rapor-durum', '', ''); listeyiKur(); } })]));
     if (r) k.appendChild(el('div', { sinif: 'secili' }, [el('strong', { metin: 'Genel Dosya Raporu: ' }), `${r.ad} — ${r.rows.length} satır, ${r.musteriler.length} borçlu${r.tarih && r.tarih !== bugun() ? ' (' + trTarih(r.tarih) + ' tarihinde seçildi)' : ''}`,
-      el('button', { type: 'button', sinif: 'kaldir', metin: '×', 'aria-label': 'Raporu kaldır', onclick: async () => { uyg.rapor = null; await kvKoy('rapor', null); listeyiKur(); } })]));
+      el('button', { type: 'button', sinif: 'kaldir', metin: 'Kaldır', 'aria-label': 'Raporu kaldır', onclick: async () => { uyg.rapor = null; await kvKoy('rapor', null); listeyiKur(); } })]));
     const op = uyg.odemePlani;
     if (op) {
       let yururluk = '';
@@ -156,9 +191,9 @@
       } catch (e) { /* listeyiKur hatayı gösterir */ }
       const yas = gunOnce(op.tarih);
       k.appendChild(el('div', { sinif: 'secili' }, [el('strong', { metin: 'Ödeme Planı Raporu: ' }), `${op.ad} — ${op.rows.length} kayıt${yururluk}${op.tarih && op.tarih !== bugun() ? ' (' + trTarih(op.tarih) + ' tarihinde seçildi)' : ''}`,
-        el('button', { type: 'button', sinif: 'kaldir', metin: '×', 'aria-label': 'Ödeme Planı Raporunu kaldır', onclick: async () => { uyg.odemePlani = null; await kvKoy('odemePlani', null); listeyiKur(); } })]));
+        el('button', { type: 'button', sinif: 'kaldir', metin: 'Kaldır', 'aria-label': 'Ödeme Planı Raporunu kaldır', onclick: async () => { uyg.odemePlani = null; await kvKoy('odemePlani', null); listeyiKur(); } })]));
       if (yas > OP_EN_FAZLA_GUN) k.appendChild(el('p', { sinif: 'not', metin: `Ödeme Planı Raporu ${yas} gün önce seçildi; yeni planlar için Galle'den güncel raporu alıp buraya bırakın.` }));
-    } else if (r) {
+    } else if (r && !hl) {
       k.appendChild(el('p', { sinif: 'not', metin: 'Ödeme Planı Raporu seçilmedi; yürürlükte ödeme planı olan borçlular listeden çıkarılmıyor. Galle › Kredi Takip Raporları › Ödeme Planı Raporu ekranında Dosya Durum "Açık", Kampanya Giriş Tarihi geniş bir aralık (ör. 01.01.2010 – bugün) seçip "Dosya İsteği Oluştur"a basın; Web Talep Listesi\'nden indirdiğiniz Odeme_Plani_…xlsx dosyasını buraya bırakın.' }));
     }
     const son = g.map(x => x.taramaTarihi).sort().pop();
@@ -170,7 +205,15 @@
     const nedenler = {}; for (const h of L.haric) { const n = h.neden.replace(/Son \d+ günde/, 'Son ' + $('gun').value + ' gün içinde'); nedenler[n] = (nedenler[n] || 0) + 1; }
     kutu.appendChild(el('p', null, [el('strong', { metin: `Bu haftanın listesi: ${L.kuyruk.length} borçlu` }), ` (toplam bakiye ${tl(L.kuyruk.reduce((s, x) => s + x.bakiye, 0))}).`,
       L.haric.length ? ` Listeye alınmayan ${L.haric.length} borçlu: ` + Object.entries(nedenler).map(([n, s]) => `${n.toLowerCase()} ${s}`).join(', ') + '.' : '']));
-    if (!g.length) kutu.appendChild(el('p', { sinif: 'not', metin: 'Tarama geçmişi boş; rapordaki tüm borçlular listeye alındı. Önceki taramadan kalan tarama_gecmisi.csv dosyanız varsa bir kez yukarıya bırakın.' }));
+    if (L.hazir) {
+      kutu.appendChild(el('p', { sinif: 'soluk', metin: `Liste "${hl.ad}" dosyasından olduğu gibi alındı. Genel Dosya Raporu'ndan yeniden kurmak için yukarıdaki "Kaldır" düğmesine basın ya da yeni raporu bırakın.` }));
+      if (r) {
+        const kapali = new Set(r.musteriler.filter(m => !m.icraAcik).map(m => m.MusteriNo)), raporda = new Set(r.musteriler.map(m => m.MusteriNo));
+        const nK = L.kuyruk.filter(x => kapali.has(x.no)).length, nY = L.kuyruk.filter(x => !raporda.has(x.no)).length;
+        if (nK || nY) kutu.appendChild(el('p', { sinif: 'not', metin: 'Dikkat: ' + [nK ? `listedeki ${nK} borçlunun Genel Dosya Raporu'nda (${r.ad}) açık takip dosyası yok (Dosya Durum "Kapalı")` : '', nY ? `${nY} borçlu bu raporda hiç yok` : ''].filter(Boolean).join('; ') + '. Bu borçlular için ekstre indirmek gerekmeyebilir; "En fazla … borçlu" ile sınırlayın ya da listeyi kaldırıp rapordan kurun.' }));
+      }
+    }
+    else if (!g.length) kutu.appendChild(el('p', { sinif: 'not', metin: 'Tarama geçmişi boş; rapordaki tüm borçlular listeye alındı. Önceki taramalar listeye girmesin diye Masaüstü › Galle 89-1 Haftalık Tarama › tarama_gecmisi.csv dosyasını bir kez yukarıya bırakın.' }));
     if (L.kuyruk.length) {
       const goster = L.kuyruk.slice(0, 40);
       kutu.appendChild(tablo(['Sıra', 'Borçlu', 'Müşteri No', 'Takip No', 'Takip bakiyesi'], goster.map(x => el('tr', null, [
@@ -192,7 +235,7 @@
     }
     const is = uyg.eklentiIs, L = uyg.liste;
     const kart = el('div', { sinif: 'eklenti' });
-    kart.appendChild(el('p', { sinif: 'ipucu', metin: `Ekstre İndirici eklentisi hazır (sürüm ${EK.surum}). Listedeki borçlular banka ekranında sırayla açılır ve ekstreleri İndirilenler › Galle Ekstreler › ${bugun()} klasörüne iner. İndirme sırasında bankanın sekmesini kapatmayın; o sekmenin köşesindeki panelden de durdurabilirsiniz.` }));
+    kart.appendChild(el('p', { sinif: 'ipucu', metin: `Ekstre İndirici eklentisi hazır (sürüm ${EK.surum}). Başlamadan önce bu Chrome'da Galle'ye giriş yapın. Listedeki borçlular Galle sekmesinde sırayla açılır ve ekstreleri İndirilenler › Galle Ekstreler › ${bugun()} klasörüne iner. İndirme sırasında Galle sekmesini kapatmayın; o sekmenin köşesindeki panelden de durdurabilirsiniz.` }));
     if (is) {
       const n = is.kuyruk.length, biten = Object.keys(is.sonuc).length;
       const say = d => Object.values(is.sonuc).filter(s => s.durum === d).length;
@@ -203,6 +246,7 @@
         sinif: 'durum-satiri ' + (is.durum === 'durdu' ? 'h' : is.durum === 'bitti' ? 'ok' : ''),
         metin: is.durum === 'calisiyor' ? (siradaki ? `Şimdi: #${siradaki.sira} ${siradaki.unvan} (takip ${siradaki.takip})` : 'Bitiriliyor…') : is.durum === 'durdu' ? 'Durdu: ' + (is.neden || '') : 'Bitti. Aşağıdan "Analiz et"e basın.'
       }));
+      if (is.durum === 'calisiyor' && Date.now() - (is.guncelleme || is.baslangic) > 240000) kart.appendChild(el('p', { sinif: 'not', metin: 'Galle sekmesinden 4 dakikadır haber yok. Galle\'nin bu Chrome\'da açık ve oturumun açık olduğunu kontrol edin; sonra "Durdur"a, ardından "Devam et"e basın.' }));
       const sorunlu = is.kuyruk.filter(x => is.sonuc[x.no] && /hata|eksik/.test(is.sonuc[x.no].durum));
       if (sorunlu.length) kart.appendChild(el('details', null, [el('summary', { metin: `Sorunlu ${sorunlu.length} borçlu` }), el('ul', null, sorunlu.map(x => el('li', { metin: `#${x.sira} ${x.unvan} (${x.no}): ${is.sonuc[x.no].durum} — ${is.sonuc[x.no].not || ''}` })))]));
     }
@@ -213,7 +257,8 @@
       el('button', { type: 'button', sinif: 'ana-dugme', metin: 'Galle\'den indir', disabled: calisiyor || !L || !L.kuyruk.length, onclick: indirmeyiBaslat }),
       el('label', { sinif: 'soluk' }, ['En fazla ', limit, ' borçlu']),
       calisiyor ? el('button', { type: 'button', metin: 'Durdur', onclick: () => eklentiIstek('durdur', { neden: 'Kullanıcı durdurdu' }).catch(e => mesaj('pdf-durum', hataMetni(e), 'hata')) }) : null,
-      is && is.durum === 'durdu' ? el('button', { type: 'button', metin: 'Devam et', onclick: () => eklentiIstek('devam').catch(e => mesaj('pdf-durum', hataMetni(e), 'hata')) }) : null
+      is && is.durum === 'durdu' ? el('button', { type: 'button', metin: 'Devam et', onclick: () => eklentiIstek('devam').catch(e => mesaj('pdf-durum', hataMetni(e), 'hata')) }) : null,
+      is && !calisiyor ? el('button', { type: 'button', sinif: 'kaldir', metin: 'Önceki indirme kaydını kaldır', title: 'Yalnızca bu sayfadaki ilerleme kaydını siler; inen PDF\'lere dokunmaz.', onclick: () => eklentiIstek('sifirla').then(() => { uyg.eklentiIs = null; mesaj('pdf-durum', 'Önceki indirme kaydı kaldırıldı; PDF\'ler klasöründe duruyor.', 'bilgi'); eklentiCiz(); }).catch(e => mesaj('pdf-durum', hataMetni(e), 'hata')) }) : null
     ]));
     if (!L) kart.appendChild(el('p', { sinif: 'soluk', metin: 'Önce 1. adımda Genel Dosya Raporu\'nu seçin.' }));
     kutu.appendChild(kart);
@@ -298,7 +343,7 @@
     const ilerleme = $('ilerleme'); ilerleme.hidden = false; ilerleme.value = 0;
     try {
       const tarih = bugun();
-      const musteriler = uyg.rapor ? uyg.rapor.musteriler.map(m => ({ ...m })) : [];
+      const musteriler = uyg.rapor ? uyg.rapor.musteriler.map(m => ({ ...m })) : listeMusterileri();
       const musMap = Object.fromEntries(musteriler.map(m => [m.MusteriNo, m]));
       let son = 0;
       const oku = await T.ekstreleriOku(uyg.pdfler.map(p => ({ ad: p.ad, veri: async () => new Uint8Array(await p.dosya.arrayBuffer()) })), musMap, !!uyg.rapor, async (i, n, ad) => {
@@ -405,6 +450,8 @@
       listeyiKur();
     });
     uyg.gecmis = gecmisYukle();
+    const khl = await kvAl('hazirListe');
+    if (khl && Array.isArray(khl.kuyruk) && khl.kuyruk.length) uyg.hazirListe = khl;
     const kayitli = await kvAl('rapor');
     if (kayitli && kayitli.rows && kayitli.rows.length) { try { uyg.rapor = { ad: kayitli.ad, rows: kayitli.rows, musteriler: T.musterileriKur(kayitli.rows), tarih: kayitli.tarih }; } catch (e) { uyg.rapor = null; } }
     const kop = await kvAl('odemePlani');
@@ -412,6 +459,7 @@
     const h = await kvAl('klasor'); if (h) uyg.klasorAdi = h.name;
     listeyiKur();
     window.postMessage({ kaynak: 'ekstre-89-1-sayfa', tip: 'merhaba' }, location.origin);
+    setInterval(() => { if (uyg.eklentiIs && uyg.eklentiIs.durum === 'calisiyor') eklentiCiz(); }, 30000);   // takılma uyarısı için
   }
 
   window.EkstreArayuz = { uyg, raporGecmisEkle, pdfEkle, analizEt, eklentiIstek };
