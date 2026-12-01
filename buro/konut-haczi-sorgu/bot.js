@@ -36,7 +36,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.2.1';
+  const SURUM = '1.2.2';
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -953,8 +953,10 @@
   };
   /* Banka cevabına eklenmiş, icra dairesinin kendi yazısı (UYAP'ın ürettiği banka haciz yazısı ya da ihbarname): cevap metni değildir */
   KH.kendiYazimizMi = function (m) {
-    const t = buyuk(String(m || '').slice(0, 1500));
-    return /UYAP BİLİŞİM SİSTEMİNDEKİ BU DOKÜMANA|VATANDAS\.UYAP\.GOV\.TR/.test(t) && /BANKA HACİZ YAZISI|HACİZ İHBARNAMESİ|HACİZ MÜZEKKERESİ/.test(t);
+    const tam = buyuk(m), t = tam.slice(0, 1500);
+    if (/UYAP BİLİŞİM SİSTEMİNDEKİ BU DOKÜMANA|VATANDAS\.UYAP\.GOV\.TR/.test(t) && /BANKA HACİZ YAZISI|HACİZ İHBARNAMESİ|HACİZ MÜZEKKERESİ/.test(t)) return true;
+    /* 89/1 ihbarnamesinin matbu cümleleri: bankanın cevabında geçmez */
+    return /BORCU YALNIZ İCRA DAİRESİNE|ALACAK TUTARI İLE FAİZ VE GİDERLER/.test(tam);
   };
   KH.bankaMetni = async function (bag, d, evrak) {
     const denenen = [];
@@ -1039,8 +1041,8 @@
       'hesap kaydına rastlanmamıştır', 'hesap kaydına rastlanılmamıştır', 'hesabına rastlanmamıştır', 'hesabına rastlanılmamıştır', 'kaydına rastlanmamıştır',
       'kaydına rastlanılmamıştır', 'kaydına rastlanılamamıştır', 'müşterimiz olmadığı', 'müşterimiz değildir', 'müşterisi değildir',
       /* ek almış biçimler: "hak ve alacağına rastlanılmamıştır", "hak veya alacaklarının bulunmadığı" */
-      etiketli('(HAK|MAL)(VE|YADA|VEYA)ALACA[KĞ]' + HRF + '{0,25}?RASTLAN' + HRF + '{0,6}?M[AI](MIŞTIR|DIĞI|MASI|MAKTADIR)', 'hak ve alacağa rastlanılmamıştır'),
-      etiketli('(HAK|MAL)(VE|YADA|VEYA)ALACA[KĞ]' + HRF + '{0,25}?(BULUNM(AMAKTADIR|ADIĞI|AMIŞTIR|AMASI)|MEVCUTDEĞİLDİR|MEVCUTOLMADIĞI|YOKTUR)', 'hak ve alacağı bulunmamaktadır')]
+      etiketli('(HAK|MAL)(VE|YADA|VEYA|VEVEYA)ALACA[KĞ]' + HRF + '{0,25}?RASTLAN' + HRF + '{0,6}?M[AI](MIŞTIR|DIĞI|MASI|MAKTADIR)', 'hak ve alacağa rastlanılmamıştır'),
+      etiketli('(HAK|MAL)(VE|YADA|VEYA|VEVEYA)ALACA[KĞ]' + HRF + '{0,25}?(BULUNM(AMAKTADIR|ADIĞI|AMIŞTIR|AMASI)|MEVCUTDEĞİLDİR|MEVCUTOLMADIĞI|YOKTUR|TESPİTEDİLE?MEMİŞTİ?R|TESPİTEDİLEMEDİĞİ)', 'hak ve alacağı bulunmamaktadır')]
   };
   /* Her cevapta geçen kalıp cümleler; eşleştirmeden önce konumları bozulmasın diye aynı uzunlukta # ile kapatılır */
   const KALIP_CUMLE = [
@@ -1063,6 +1065,9 @@
       const n = tutarSayi(x[1]);
       if (n > 0) l.push({ n: n, i: x.index });
     }
+    /* "… nolu, TÜRK LİRASI VADESİZ 45.87 … bakiyeli hesaplarının": para birimi tutardan önce yazılmış */
+    const re2 = /TÜRK LİRASI\s+VADE(?:SİZ|Lİ)\s+(\d{1,3}(?:\.\d{3})+,\d{1,2}|\d+[.,]\d{1,2}|\d+)(?![\d.,])/g;
+    while ((x = re2.exec(D))) { const n = tutarSayi(x[1]); if (n > 0) l.push({ n: n, i: x.index }); }
     if (!l.length) return null;
     const yakin = merkez === null || merkez === undefined ? [] : l.filter(function (t) { return t.i >= merkez - 400 && t.i <= merkez + 600; });
     return (yakin.length ? yakin : l).reduce(function (a, t) { return Math.max(a, t.n); }, 0);
@@ -1074,6 +1079,8 @@
     const r = { kod: 'E', sonuc: KH.BANKA_SONUC.E, tutar: null, dayanak: '', notlar: [] };
     const bitir = function (kod, dayanak, tutar) { r.kod = kod; r.sonuc = KH.BANKA_SONUC[kod]; r.dayanak = dayanak; r.tutar = tutar === undefined || tutar === null ? null : Math.round(tutar * 100) / 100; return r; };
     if (S.length < 60) { r.notlar.push('Yazıda okunabilir metin çok az'); return r; }
+    /* İhbarnamedeki "… alacağı üzerine haciz konulmuştur" cümlesi banka cevabı sanılmasın */
+    if (KH.kendiYazimizMi(ham)) { r.notlar.push('Okunan belge icra dairesinin kendi yazısı; bankanın cevabı bulunamadı'); return r; }
     if (h.bozuk) r.notlar.push('PDF\'te ğ, ı, İ, ş harfleri okunamıyor; sonuç yaklaşık eşleştirmeyle bulundu');
     /* S üzerinde arama: metin bozuksa kalıptaki Ğ, İ, I, Ş yerinde "?" de kabul edilir */
     const ara = function (kaynak, metinS) { const m = duzenli(kaynak, h.bozuk).exec(metinS === undefined ? h.S : metinS); return m ? m.index : -1; };
