@@ -112,13 +112,14 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <h2>Banka cevapları</h2>
 <p><strong>Banka cevaplarını sorgula</strong> düğmesi, seçtiğiniz aralıktaki dosyalarda bankalardan gelen haciz cevaplarını ("Bankadan Gelen Cevap Yazısı" ve "89/1 Haciz İhbarnamesi Cevabı") okur. Aşama sorgusundan bağımsızdır: liste yüklüyse önce aşamaları sorgulamanız gerekmez.</p>
 <ol>
-<li>Dosyanın evrak listesinden banka cevaplarını ayırır. Aynı banka birden çok cevap vermişse yalnız en son cevabı okur.</li>
+<li>Dosyanın evrak listesinden banka cevaplarını ayırır. Aynı banka birden çok cevap vermişse yalnız en son cevabı okur; okunmayan eski cevapların tarihleri not sütununa yazılır. 89/1 ihbarnamesine banka dışındaki üçüncü kişilerin verdiği cevaplar da listeye girer ve notta belirtilir.</li>
 <li>Cevabın metnini bulur: önce ekteki PDF, yoksa ekteki KEP paketi (.eyp), o da yoksa ana evrak. KEP bildirimi ve e-posta zarfı gibi ekleri açmaz. Cevap başına çoğunlukla tek belge iner.</li>
 <li>Metni bankaların kullandığı kalıp cümlelere ve hesap tablolarına göre sınıflandırır, varsa tutarı çıkarır.</li>
 </ol>
 <div class="tablo">
 <table>
 <tr><th>Sonuç</th><th>Anlamı</th></tr>
+<tr><td>TUTAR DOSYAYA GÖNDERİLDİ</td><td>Banka blokeyi çözüp tutarı icra dosyasına gönderdiğini bildirmiş. Tutar sütununda gönderilen tutar yazar.</td></tr>
 <tr><td>BLOKE / HACİZ UYGULANDI</td><td>Hesaptaki tutar dosya adına bloke edilmiş ya da haczedilmiş. Tutar sütununda bloke edilen tutar yazar.</td></tr>
 <tr><td>HACİZ İŞLENDİ (ÖNCELİKLİ HACİZ YA DA REHİN VAR)</td><td>Hesapta bakiye var ve haciz şerhi işlenmiş, ama önce gelen hacizler ya da bankanın rehni var. Tutar, hesaptaki bakiyedir; dosyaya ödenecek tutar değildir.</td></tr>
 <tr><td>HESAP VAR, BAKİYE YOK</td><td>Borçlunun hesabı var, bakiyesi sıfır.</td></tr>
@@ -176,7 +177,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.2.0 · Aralık 2026 ·<a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.2.1 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

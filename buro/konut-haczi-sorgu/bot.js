@@ -36,7 +36,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.2.0';
+  const SURUM = '1.2.1';
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -664,14 +664,27 @@
       }
       return hepsi;
     }
-    /* İmza Pro evrak servisi ara sıra 5xx döndürür; cagri() yeniden dener */
+    /*
+     * İmza Pro evrak servisi ara sıra 5xx döndürür; cagri() yeniden dener. UYAP önceki belge isteğini bitmiş saymadan
+     * yenisi gelirse 200 koduyla belge yerine "Eş zamanlı olarak birden fazla sorgulama yapamazsınız!" düz metnini
+     * döndürür: belge "okunamadı" sayılmasın diye artan aralarla yeniden istenir, düzelmezse BAGLANTI hatasıyla durulur.
+     */
+    const ES_ZAMANLI = o.esZamanliBekleme || [6000, 12000, 25000];
     async function belgeBayt(d, evrak) {
       const h = basliklar(d);
       h['Content-Type'] = 'application/octet-stream'; delete h['Accept'];
-      const y = await cagri(yolOneki() + 'view_document_brd.uyap?evrakId=' + encodeURIComponent(evrak.evrakId) + '&dosyaId=' + encodeURIComponent(d.dosyaId), { method: 'GET', credentials: 'include', headers: h });
-      const b = new Uint8Array(await y.arrayBuffer());
-      if (/nosessionobject/i.test(String.fromCharCode.apply(null, b.subarray(0, 200)))) throw dur('OTURUM', 'Oturum kapanmış');
-      return b;
+      for (let deneme = 0; ; deneme++) {
+        const y = await cagri(yolOneki() + 'view_document_brd.uyap?evrakId=' + encodeURIComponent(evrak.evrakId) + '&dosyaId=' + encodeURIComponent(d.dosyaId), { method: 'GET', credentials: 'include', headers: h });
+        const b = new Uint8Array(await y.arrayBuffer());
+        if (/nosessionobject/i.test(String.fromCharCode.apply(null, b.subarray(0, 200)))) throw dur('OTURUM', 'Oturum kapanmış');
+        if (b.length < 400 && /zamanl.\s+olarak\s+birden\s+fazla/i.test(new TextDecoder().decode(b))) {
+          if (deneme >= ES_ZAMANLI.length) throw dur('BAGLANTI', 'UYAP belge yerine "eş zamanlı sorgulama yapamazsınız" uyarısı veriyor');
+          if (o.bildir) o.bildir('UYAP "eş zamanlı sorgulama" uyarısı verdi; ' + Math.round(ES_ZAMANLI[deneme] / 1000) + ' sn sonra yeniden denenecek');
+          await uyu(ES_ZAMANLI[deneme]);
+          continue;
+        }
+        return b;
+      }
     }
     /* UDF'nin content.xml'i; UDF değilse (PDF, görüntü) null */
     async function belgeXml(d, evrak) {
@@ -915,7 +928,7 @@
    * yalnız metinde olumlu bir ifade (bloke, haciz işlendi) ya da tabloda tutar yoksa verilir.
    */
   KH.BANKA_SONUC = {
-    A: 'BLOKE / HACİZ UYGULANDI', B: 'HACİZ İŞLENDİ (ÖNCELİKLİ HACİZ YA DA REHİN VAR)', C: 'HESAP VAR, BAKİYE YOK',
+    G: 'TUTAR DOSYAYA GÖNDERİLDİ', A: 'BLOKE / HACİZ UYGULANDI', B: 'HACİZ İŞLENDİ (ÖNCELİKLİ HACİZ YA DA REHİN VAR)', C: 'HESAP VAR, BAKİYE YOK',
     D: 'HESAP / HAK-ALACAK YOK', E: 'ELLE BAKIN', F: 'OKUNAMADI'
   };
   KH.BANKA_BASLIKLAR = ['İcra Dairesi', 'Dosya No', 'Banka', 'Cevap Tarihi', 'Evrak Türü', 'Sonuç', 'Tutar', 'Dayanak', 'Not'];
@@ -938,8 +951,14 @@
     const sec = function (re) { return ek.filter(function (y) { return re.test(y.ad || ''); }).map(function (y) { return { evrakId: y.evrakId, ad: y.ad }; }); };
     return sec(/\.pdf$/i).concat(sec(/\.eyp$/i), [{ evrakId: evrak.evrakId, ad: 'ana evrak' }]);
   };
+  /* Banka cevabına eklenmiş, icra dairesinin kendi yazısı (UYAP'ın ürettiği banka haciz yazısı ya da ihbarname): cevap metni değildir */
+  KH.kendiYazimizMi = function (m) {
+    const t = buyuk(String(m || '').slice(0, 1500));
+    return /UYAP BİLİŞİM SİSTEMİNDEKİ BU DOKÜMANA|VATANDAS\.UYAP\.GOV\.TR/.test(t) && /BANKA HACİZ YAZISI|HACİZ İHBARNAMESİ|HACİZ MÜZEKKERESİ/.test(t);
+  };
   KH.bankaMetni = async function (bag, d, evrak) {
     const denenen = [];
+    const uygun = function (m) { return String(m || '').replace(/\s/g, '').length >= 80 && !KH.kendiYazimizMi(m); };
     for (const a of KH.bankaKaynaklari(evrak).slice(0, 4)) {
       let m = '';
       try {
@@ -947,11 +966,13 @@
         const bas = String.fromCharCode.apply(null, b.subarray(0, 5));
         if (bas.indexOf('%PDF') === 0) m = await bag.pdfMetni(b);
         else if (bas.indexOf('PK') === 0) {
-          const g = zipOku(b).filter(function (x) { return /\.pdf$/i.test(x.ad); }).sort(function (p, q) { return q.hamBoy - p.hamBoy; })[0];
-          if (g) m = await bag.pdfMetni(await girdiBayt(g));
+          /* .eyp paketi: önce ana_evrak.pdf, sonra öteki PDF'ler (büyükten küçüğe, en çok üç belge) */
+          const sira = function (x) { return /ana_?evrak/i.test(x.ad) ? 0 : 1; };
+          const pdfler = zipOku(b).filter(function (x) { return /\.pdf$/i.test(x.ad); }).sort(function (p, q) { return sira(p) - sira(q) || q.hamBoy - p.hamBoy; }).slice(0, 3);
+          for (const g of pdfler) { m = await bag.pdfMetni(await girdiBayt(g)); if (uygun(m)) break; }
         }
       } catch (hata) { if (hata && (DURDURAN.indexOf(hata.kod) !== -1 || hata.kod === 'PDFYOK')) throw hata; }
-      if (String(m || '').replace(/\s/g, '').length >= 80) return { metin: m, kaynak: a.ad, denenen: denenen };
+      if (uygun(m)) return { metin: m, kaynak: a.ad, denenen: denenen };
       denenen.push(a.ad);
     }
     return { metin: '', kaynak: '', denenen: denenen };
@@ -968,28 +989,46 @@
   }
   function tutarYaz(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ','); }
   /* D: büyük harfli, boşlukları teke inmiş metin. S: yalnız harf ve rakam. yer[i]: S'nin i. harfinin D'deki konumu */
+  /* bozuk: bazı PDF'lerde ğ, ı, İ, ş harfleri "?" olarak çıkar ("bulunmad???ndan"); o metinlerde "?" de S'ye alınır ve kalıplar esnek() ile eşleştirilir */
   function metinHazirla(ham) {
     const D = String(ham || '').toLocaleUpperCase('tr').replace(/\s+/g, ' ');
+    const bozuk = (D.match(/[A-ZÇÖÜİ]\?(?=[A-ZÇÖÜİ?])/g) || []).length >= 8;
     let S = '';
     const yer = [];
-    for (let i = 0; i < D.length; i++) { const c = D.charAt(i); if (/[A-ZÇĞİÖŞÜ0-9]/.test(c)) { S += c; yer.push(i); } }
-    return { D: D, S: S, yer: yer };
+    for (let i = 0; i < D.length; i++) { const c = D.charAt(i); if (/[A-ZÇĞİÖŞÜ0-9]/.test(c) || (bozuk && c === '?')) { S += c; yer.push(i); } }
+    return { D: D, S: S, yer: yer, bozuk: bozuk };
   }
   /* "haciz şerhiniz işlenmiştir" -> HACİZŞERHİNİZİŞLENMİŞTİ?R (T ve F'den sonraki i/ı isteğe bağlı) */
   function kalip(ifade) { return buyuk(ifade).replace(/[^A-ZÇĞİÖŞÜ0-9]/g, '').replace(/([TF])([İI])/g, '$1$2?'); }
-  function ifadeBul(S, liste) {
+  /* Kalıp kaynağında Ğ, İ, I, Ş harflerinin yerinde "?" de kabul edilir: İŞLENMİŞTİ?R -> [İ?][Ş?]LENM[İ?][Ş?]T[İ?]?R ; harf kümelerine de "?" eklenir */
+  function esnek(kaynak) {
+    let c = '', kume = false;
+    for (let i = 0; i < kaynak.length; i++) {
+      const k = kaynak.charAt(i);
+      if (k === '\\') { c += k + kaynak.charAt(++i); continue; }
+      if (kume) { if (k === ']') { c += '?]'; kume = false; } else c += k; continue; }
+      if (k === '[') { kume = true; c += k; continue; }
+      c += /[ĞİIŞ]/.test(k) ? '[' + k + '?]' : k;
+    }
+    return c;
+  }
+  function duzenli(kaynak, bozuk, bayrak) { return new RegExp(bozuk ? esnek(kaynak) : kaynak, bayrak || ''); }
+  function ifadeBul(S, liste, bozuk) {
     for (const f of liste) {
-      const m = (f instanceof RegExp ? f : new RegExp(kalip(f))).exec(S);
+      const m = duzenli(f instanceof RegExp ? f.source : kalip(f), bozuk).exec(S);
       if (m) return { ifade: f instanceof RegExp ? f.etiket : f, yer: m.index };
     }
     return null;
   }
   function etiketli(kaynak, etiket) { const r = new RegExp(kaynak); r.etiket = etiket; return r; }
   const IFADE = {
-    A: ['blokeye alındığını', 'blokeye alınmıştır', 'bloke edilmiştir', 'bloke edildiği', 'bloke konulmuştur', 'bloke konmuştur', 'bloke uygulanmıştır', 'bloke tesis edilmiştir',
+    G: ['bloke çözülerek', 'hesaba aktarılmış', 'hesabınıza aktarılmış', 'hesabına aktarılmış', 'hesabınıza gönderilmiş', 'hesabına gönderilmiş', 'hesabınıza havale edilmiş', 'hesabına havale edilmiş'],
+    A: ['haciz talebiniz yerine getirilmiştir', 'blokeye alındığını', 'blokeye alınmıştır', 'bloke edilmiştir', 'bloke edildiği', 'bloke konulmuştur', 'bloke konmuştur', 'bloke uygulanmıştır', 'bloke tesis edilmiştir',
       'haczedilmiştir', 'haciz uygulanmıştır', 'haciz tatbik edilmiştir', 'hacziniz tatbik edilmiştir', 'hacziniz uygulanmıştır', 'haciz konulmuştur'],
     B: ['sonra gelmek üzere işlenmiştir', 'haciz şerhiniz işlenmiştir', 'haciz şerhi işlenmiştir', 'hacziniz işlenmiştir', 'haciz kaydı işlenmiştir',
-      etiketli('ADINAHACİZŞERHİ' + HRF + '{0,30}?(İŞLENMİŞTİ?R|KONULMUŞTUR|KONMUŞTUR|VERİLMİŞTİ?R)', 'adına haciz şerhi işlenmiştir'), 'sıraya alınmıştır', 'haciz sırasına alınmıştır'],
+      etiketli('ADINAHACİZŞERHİ' + HRF + '{0,30}?(İŞLENMİŞTİ?R|KONULMUŞTUR|KONMUŞTUR|VERİLMİŞTİ?R)', 'adına haciz şerhi işlenmiştir'), 'sıraya alınmıştır', 'haciz sırasına alınmıştır',
+      'hacziniz işleme alınmıştır', 'haciz işleme alınmıştır', 'haciz talebiniz işleme alınmıştır', 'haciz kaydınız işlenmiştir',
+      etiketli('SONRAGELMEK(ÜZERE|KAYDIYLA|KAYDIİLE)' + HRF + '{0,90}?(İŞLENMİŞTİ?R|İŞLEMEALINMIŞTIR|KONULMUŞTUR|KONMUŞTUR|UYGULANMIŞTIR|TATBİKEDİLMİŞTİ?R)', 'sonra gelmek üzere haciz işlenmiştir')],
     C: ['bakiye mevcut değildir', 'bakiye bulunmadığından', 'bakiye bulunmamaktadır', 'bakiyesi bulunmamaktadır', 'bakiye yoktur', 'bakiyesi yoktur', 'bakiye olmadığından',
       'bakiyesi olmadığından', 'sıfır bakiyeli', 'bakiyesi 0 sıfır', 'bakiyesi 0 tl', 'bakiyesi 0 00', 'müsait bakiye bulunma', 'müsait bakiyesi bulunma',
       'kullanılabilir bakiye bulunma', 'hesapları olup herhangi bir hakkı', 'hesabı olup herhangi bir hakkı'],
@@ -998,14 +1037,19 @@
       'hak ve alacak kaydına rastlanılmamıştır', 'hak ve alacak kaydına rastlanılamamıştır', 'hak ve alacağa rastlanılmaması', 'hak ve alacağa rastlanmaması',
       'hak ve alacağa rastlanmamıştır', 'hak ve alacağa rastlanılmamıştır', 'hesabı bulunmamaktadır', 'hesabının bulunmadığı', 'hesap bulunmamaktadır', 'hesabı bulunmadığı',
       'hesap kaydına rastlanmamıştır', 'hesap kaydına rastlanılmamıştır', 'hesabına rastlanmamıştır', 'hesabına rastlanılmamıştır', 'kaydına rastlanmamıştır',
-      'kaydına rastlanılmamıştır', 'kaydına rastlanılamamıştır', 'müşterimiz olmadığı', 'müşterimiz değildir', 'müşterisi değildir']
+      'kaydına rastlanılmamıştır', 'kaydına rastlanılamamıştır', 'müşterimiz olmadığı', 'müşterimiz değildir', 'müşterisi değildir',
+      /* ek almış biçimler: "hak ve alacağına rastlanılmamıştır", "hak veya alacaklarının bulunmadığı" */
+      etiketli('(HAK|MAL)(VE|YADA|VEYA)ALACA[KĞ]' + HRF + '{0,25}?RASTLAN' + HRF + '{0,6}?M[AI](MIŞTIR|DIĞI|MASI|MAKTADIR)', 'hak ve alacağa rastlanılmamıştır'),
+      etiketli('(HAK|MAL)(VE|YADA|VEYA)ALACA[KĞ]' + HRF + '{0,25}?(BULUNM(AMAKTADIR|ADIĞI|AMIŞTIR|AMASI)|MEVCUTDEĞİLDİR|MEVCUTOLMADIĞI|YOKTUR)', 'hak ve alacağı bulunmamaktadır')]
   };
   /* Her cevapta geçen kalıp cümleler; eşleştirmeden önce konumları bozulmasın diye aynı uzunlukta # ile kapatılır */
   const KALIP_CUMLE = [
-    new RegExp('BANKAREHİNALACAĞI' + HRF + '{0,600}?HACZİNİZİŞLENMİŞTİ?R', 'g'),
-    new RegExp('BAŞKACA' + HRF + '{0,45}?(RASTLAN' + HRF + '{0,6}?M[AI]MIŞTIR|BULUNMAMAKTADIR)', 'g')
+    'BANKAREHİNALACAĞI' + HRF + '{0,600}?HACZİNİZİŞLENMİŞTİ?R',
+    'BAŞKACA' + HRF + '{0,45}?(RASTLAN' + HRF + '{0,6}?M[AI]MIŞTIR|BULUNMAMAKTADIR)'
   ];
-  const DOVIZ = '(TL|TRY|USD|EUR|GBP|CHF|XAU|ALT|GR)';
+  const DOVIZ = '(TL|TRY|USD|EUR|GBP|CHF|XAU|XAG|ALT|GR)';
+  /* Tablo hücresindeki sayı; PDF'ten baştaki sıfır düşmüş olabilir (",63") */
+  const SAYI = '(\\d[\\d.,]*|,\\d{1,2})';
   /* Olumlu ifadenin çevresindeki (yoksa metnin tamamındaki) en büyük TL tutarı; "borç tutarı" gibi takip tutarları sayılmaz */
   function tutarBul(D, merkez) {
     const re = /(\d{1,3}(?:\.\d{3})+,\d{1,2}|\d+,\d{1,2}|\d+\.\d{1,2}|\d+)\s*-?\s*(?:TL|TRY|₺)(?![A-ZÇĞİÖŞÜ])/g;
@@ -1014,6 +1058,8 @@
     while ((x = re.exec(D))) {
       const cevre = D.slice(Math.max(0, x.index - 30), x.index + x[0].length + 30).replace(/[^A-ZÇĞİÖŞÜ]/g, '');
       if (/(BORÇ|BORCU|TAKİP|ALACAK|ALACAĞI)(TUTAR|MİKTAR)|MASRAF|HARÇ/.test(cevre)) continue;
+      /* "123456 TL numaralı hesap": hesap numarası, tutar değil */
+      if (/^\s*(NUMARALI|NOLU|NO\s?['’]?LU|SAYILI)/.test(D.slice(x.index + x[0].length, x.index + x[0].length + 14)) || /^\d{7,}$/.test(x[1])) continue;
       const n = tutarSayi(x[1]);
       if (n > 0) l.push({ n: n, i: x.index });
     }
@@ -1028,59 +1074,97 @@
     const r = { kod: 'E', sonuc: KH.BANKA_SONUC.E, tutar: null, dayanak: '', notlar: [] };
     const bitir = function (kod, dayanak, tutar) { r.kod = kod; r.sonuc = KH.BANKA_SONUC[kod]; r.dayanak = dayanak; r.tutar = tutar === undefined || tutar === null ? null : Math.round(tutar * 100) / 100; return r; };
     if (S.length < 60) { r.notlar.push('Yazıda okunabilir metin çok az'); return r; }
-    const oncelik = /MUHTELİFHACİZ|DAHAÖNCEDENHACİZ|ÖNCEKİHACİZ|REHİNHAPİS|REHİNALACAK|TAKYİDAT/.test(S);
-    KALIP_CUMLE.forEach(function (re) { S = S.replace(re, function (m) { return new Array(m.length + 1).join('#'); }); });
+    if (h.bozuk) r.notlar.push('PDF\'te ğ, ı, İ, ş harfleri okunamıyor; sonuç yaklaşık eşleştirmeyle bulundu');
+    /* S üzerinde arama: metin bozuksa kalıptaki Ğ, İ, I, Ş yerinde "?" de kabul edilir */
+    const ara = function (kaynak, metinS) { const m = duzenli(kaynak, h.bozuk).exec(metinS === undefined ? h.S : metinS); return m ? m.index : -1; };
+    const oncelik = ara('MUHTELİFHACİZ|DAHAÖNCEDENHACİZ|ÖNCEKİHACİZ|REHİNHAPİS|REHİNALACAK|TAKYİDAT|HACİZLER(İN)?DENSONRA') >= 0;
+    KALIP_CUMLE.forEach(function (kaynak) { S = S.replace(duzenli(kaynak, h.bozuk, 'g'), function (m) { return new Array(m.length + 1).join('#'); }); });
     const dKonum = function (sKonum) { return h.yer[Math.min(sKonum, h.yer.length - 1)] || 0; };
     const varMi = function (l) { return l.some(function (v) { return v === 'VAR'; }); };
+    const topla = function (l, alan) { return l.reduce(function (a, s) { return a + s[alan]; }, 0); };
+    const EK = '; başka haciz ya da banka rehni var';
 
     /* Tablo 1 (Halkbank, Ziraat): "… Bakiye … Başka Haciz/Tedbir/İflas … Banka Rehni" */
-    if (/BŞKHCZTEDB|BAŞKAHACİZTEDBİRİFLAS/.test(h.S)) {
+    if (ara('BŞKHCZTEDB|BAŞKAHACİZTEDBİRİFLAS') >= 0) {
       const satirlar = [];
       let x;
-      const reZ = new RegExp(DOVIZ + '\\s+(\\d[\\d.,]*)\\s+(\\d[\\d.,]*)\\s+(VAR|YOK)\\s+(?:\\d+\\s+)?(VAR|YOK)', 'g');
+      const reZ = new RegExp(DOVIZ + '\\s+' + SAYI + '\\s+' + SAYI + '\\s+(VAR|YOK)\\s+(?:\\d+\\s+)?(VAR|YOK)', 'g');
       while ((x = reZ.exec(D))) satirlar.push({ doviz: x[1], bakiye: tutarSayi(x[2]), islenen: tutarSayi(x[3]), bayrak: [x[4], x[5]] });
       if (!satirlar.length) {
-        const reH = new RegExp('(\\d[\\d.,]*)\\s+' + DOVIZ + '\\s+(VAR|YOK)\\s+(VAR|YOK)', 'g');
+        const reH = new RegExp(SAYI + '\\s+' + DOVIZ + '\\s+(VAR|YOK)\\s+(VAR|YOK)', 'g');
         while ((x = reH.exec(D))) satirlar.push({ doviz: x[2], bakiye: tutarSayi(x[1]), islenen: 0, bayrak: [x[3], x[4]] });
       }
       if (satirlar.length) {
-        const bakiye = satirlar.reduce(function (a, s) { return a + s.bakiye; }, 0), islenen = satirlar.reduce(function (a, s) { return a + s.islenen; }, 0);
+        const bakiye = topla(satirlar, 'bakiye'), islenen = topla(satirlar, 'islenen');
         const bayrakli = satirlar.some(function (s) { return (s.bakiye > 0 || s.islenen > 0) && varMi(s.bayrak); });
         if (satirlar.some(function (s) { return !/^(TL|TRY)$/.test(s.doviz) && (s.bakiye > 0 || s.islenen > 0); })) r.notlar.push('Döviz ya da altın hesabı var; tutar TL olmayabilir');
-        if (bakiye > 0 || islenen > 0) return bitir(bayrakli ? 'B' : 'A', 'tablo: bakiye ' + tutarYaz(bakiye) + (islenen > 0 ? ', işlenen haciz ' + tutarYaz(islenen) : '') + (bayrakli ? '; başka haciz ya da banka rehni var' : ''), islenen > 0 ? islenen : bakiye);
+        if (bakiye > 0 || islenen > 0) return bitir(bayrakli ? 'B' : 'A', 'tablo: bakiye ' + tutarYaz(bakiye) + (islenen > 0 ? ', işlenen haciz ' + tutarYaz(islenen) : '') + (bayrakli ? EK : ''), islenen > 0 ? islenen : bakiye);
         return bitir('C', 'tablo: ' + satirlar.length + ' hesap, bakiye 0');
       }
     }
-    /* Tablo 2 (katılım bankaları): "… Bakiye/Adet  Kur/Birim Fiyat  Doğrudan Haczedilen Tutar/Adet  Başka Haciz  Banka Rehin Alacağı" */
-    const t2 = h.S.indexOf('DOĞRUDANHACZEDİLENTUTARADET');
+    /* Tablo 2 (katılım bankaları): "… Bakiye/Adet  Kur/Birim Fiyat  Doğrudan Haczedilen Tutar/Adet  Başka Haciz  Banka Rehin Alacağı".
+       Başlık hücreleri PDF'ten karışık çıkabildiği için ("… Kur/ Birim Doğrudan Haczedilen Başka Haciz …  Fiyat Tutar/ Adet") iki parça ayrı aranır */
+    const t2 = ara('KURBİRİM') >= 0 ? ara('DOĞRUDANHACZEDİLEN') : -1;
     if (t2 >= 0) {
       const govde = D.slice(dKonum(t2)), satirlar = [];
-      const re2 = /(\d[\d.,]*)\s+(\d[\d.,]*)\s+(\d[\d.,]*)\s+(VAR|YOK|-)\s+(VAR|YOK|-)/g;
+      const re2 = new RegExp(SAYI + '\\s+' + SAYI + '\\s+' + SAYI + '\\s+(VAR|YOK|-)\\s+(VAR|YOK|-)', 'g');
       let x;
       while ((x = re2.exec(govde))) { const kur = tutarSayi(x[2]) || 1; satirlar.push({ bakiye: tutarSayi(x[1]) * kur, haczedilen: tutarSayi(x[3]) * kur, bayrak: [x[4], x[5]] }); }
       if (satirlar.length) {
-        const bakiye = satirlar.reduce(function (a, s) { return a + s.bakiye; }, 0), hacz = satirlar.reduce(function (a, s) { return a + s.haczedilen; }, 0);
+        const bakiye = topla(satirlar, 'bakiye'), hacz = topla(satirlar, 'haczedilen');
         const bayrakli = satirlar.some(function (s) { return s.bakiye > 0 && varMi(s.bayrak); });
-        if (hacz > 0) return bitir(bayrakli ? 'B' : 'A', 'tablo: doğrudan haczedilen ' + tutarYaz(hacz) + ', bakiye ' + tutarYaz(bakiye) + (bayrakli ? '; başka haciz ya da banka rehni var' : ''), hacz);
-        if (bakiye > 0 && bayrakli) return bitir('B', 'tablo: bakiye ' + tutarYaz(bakiye) + ', doğrudan haczedilen 0; başka haciz ya da banka rehni var', bakiye);
+        if (hacz > 0) return bitir(bayrakli ? 'B' : 'A', 'tablo: doğrudan haczedilen ' + tutarYaz(hacz) + ', bakiye ' + tutarYaz(bakiye) + (bayrakli ? EK : ''), hacz);
+        if (bakiye > 0 && bayrakli) return bitir('B', 'tablo: bakiye ' + tutarYaz(bakiye) + ', doğrudan haczedilen 0' + EK, bakiye);
         if (bakiye > 0) { r.notlar.push('Tabloda bakiye ' + tutarYaz(bakiye) + ' görünüyor ama doğrudan haczedilen tutar 0'); return r; }
         return bitir('C', 'tablo: ' + satirlar.length + ' hesap, bakiye 0');
       }
     }
     /* Tablo 3 (TEB): "… Hesap Bakiyesi … Önce Gelen Haciz  Doğrudan Haczedilen Tutar"; hesap yoksa satır "YOK YOK - YOK" */
-    if (/ÖNCEGELENHACİZ/.test(h.S) && /DOĞRUDANHACZEDİLENTUTAR/.test(h.S)) {
-      const kuyruk = h.S.slice(h.S.lastIndexOf('DOĞRUDANHACZEDİLENTUTAR'));
+    if (ara('ÖNCEGELENHACİZ') >= 0 && ara('DOĞRUDANHACZEDİLENTUTAR') >= 0) {
+      const son = duzenli('DOĞRUDANHACZEDİLENTUTAR', h.bozuk, 'g');
+      let kuyruk = h.S, x;
+      while ((x = son.exec(h.S))) kuyruk = h.S.slice(x.index);
       if (/YOKYOKYOK/.test(kuyruk)) return bitir('D', 'tablo: hesap yok');
       r.notlar.push('Tabloda hesap bilgisi var; tutarlar için yazıya bakın');
       return r;
     }
-    const a = ifadeBul(S, IFADE.A);
-    if (a) { if (oncelik) r.notlar.push('Yazıda başka haciz ya da banka rehni de anılıyor'); return bitir('A', a.ifade, tutarBul(D, dKonum(a.yer))); }
-    const b = ifadeBul(S, IFADE.B);
+    /* Tablo 4 (İş Bankası): "… Hesapta Bulunan ve Haczedilen Tutar  Hesaba İşlenen Haciz Tutarı  Gönderilen Tutar(TL)  Başka Haciz(TL)  Banka Rehin Alacağı(TL)  Haciz Sıra No  Müşterek Hesap (E/H)  İşlem Açıklaması".
+       Hesap yoksa satırda tutar yerine "-" olur, satır eşleşmez ve sonuç işlem açıklamasındaki ifadeden çıkar */
+    const t4 = ara('HESABAİŞLENENHACİZTUTARI');
+    if (t4 >= 0) {
+      const govde = D.slice(dKonum(t4)), satirlar = [];
+      const re4 = new RegExp('(?:([A-ZÇĞİÖŞÜ]{2,4})\\s+)?' + SAYI + '\\s+' + SAYI + '\\s+' + SAYI + '\\s+' + SAYI + '\\s+' + SAYI + '\\s+(\\d+)\\s+[EH]\\s', 'g');
+      let x;
+      while ((x = re4.exec(govde))) satirlar.push({ doviz: x[1] || '', hesapta: tutarSayi(x[2]), islenen: tutarSayi(x[3]), gonderilen: tutarSayi(x[4]), baska: tutarSayi(x[5]), rehin: tutarSayi(x[6]), sira: +x[7] });
+      if (satirlar.length) {
+        const hesapta = topla(satirlar, 'hesapta'), islenen = topla(satirlar, 'islenen'), gonderilen = topla(satirlar, 'gonderilen');
+        const dolu = function (s) { return s.hesapta > 0 || s.islenen > 0 || s.gonderilen > 0; };
+        const bayrakli = satirlar.some(function (s) { return dolu(s) && (s.baska > 0 || s.rehin > 0 || s.sira > 1); });
+        if (satirlar.some(function (s) { return dolu(s) && s.doviz && !/^(TL|TRY)$/.test(s.doviz); })) r.notlar.push('Döviz ya da altın hesabı var; tutar TL olmayabilir');
+        if (gonderilen > 0) return bitir('G', 'tablo: gönderilen tutar ' + tutarYaz(gonderilen) + (islenen > 0 ? ', işlenen haciz ' + tutarYaz(islenen) : '') + (bayrakli ? EK : ''), gonderilen);
+        if (islenen > 0 || hesapta > 0) return bitir(bayrakli ? 'B' : 'A', 'tablo: işlenen haciz ' + tutarYaz(islenen) + ', hesapta ' + tutarYaz(hesapta) + (bayrakli ? EK : ''), islenen > 0 ? islenen : hesapta);
+        return bitir('C', 'tablo: ' + satirlar.length + ' hesap, bakiye 0');
+      }
+    }
+    /* Bloke çözülüp icra dosyasına para gönderildiğini bildiren yazı; tutar "Gönderilen Tutar" başlıklı dekont satırından */
+    const g = ifadeBul(S, IFADE.G, h.bozuk);
+    if (g) {
+      const gi = D.search(/GÖNDER[İ?]LEN\s+TUTAR|AKTARILAN\s+TUTAR|HAVALE\s+TUTARI/);
+      const gm = gi >= 0 ? /(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d.,])/.exec(D.slice(gi)) : null;
+      return bitir('G', g.ifade, gm ? tutarSayi(gm[1]) : tutarBul(D, dKonum(g.yer)));
+    }
+    const a = ifadeBul(S, IFADE.A, h.bozuk);
+    if (a) {
+      /* "… hacizlerden sonra gelmek üzere hacziniz uygulanmıştır": haciz var ama sırada; bloke sayılmaz */
+      if (/SONRAGELMEK/.test(S.slice(Math.max(0, a.yer - 250), a.yer))) return bitir('B', 'sonra gelmek üzere: ' + a.ifade, tutarBul(D, dKonum(a.yer)));
+      if (oncelik) r.notlar.push('Yazıda başka haciz ya da banka rehni de anılıyor');
+      return bitir('A', a.ifade, tutarBul(D, dKonum(a.yer)));
+    }
+    const b = ifadeBul(S, IFADE.B, h.bozuk);
     if (b) return bitir('B', b.ifade, tutarBul(D, dKonum(b.yer)));
-    const c = ifadeBul(S, IFADE.C);
+    const c = ifadeBul(S, IFADE.C, h.bozuk);
     if (c) return bitir('C', c.ifade);
-    const d = ifadeBul(S, IFADE.D);
+    const d = ifadeBul(S, IFADE.D, h.bozuk);
     if (d) return bitir('D', d.ifade);
     r.notlar.push('Yazı bilinen kalıplara uymuyor');
     return r;
@@ -1102,9 +1186,10 @@
     r.toplam = hepsi.length;
     if (!hepsi.length) { r.durum = 'Dosyada banka cevabı yok'; return r; }
     let sec = hepsi;
+    const eski = {};
     if (!ayar || ayar.sonCevap !== false) {
       const gorulen = {};
-      sec = hepsi.filter(function (e) { const a = bankaAnahtari(e.gonderen); if (gorulen[a]) return false; gorulen[a] = true; return true; });
+      sec = hepsi.filter(function (e) { const a = bankaAnahtari(e.gonderen); if (gorulen[a]) { (eski[a] = eski[a] || []).push(tarihDuz(e.tarih)); return false; } gorulen[a] = true; return true; });
     }
     const tavan = (ayar && ayar.tavan) || 40;
     if (sec.length > tavan) { r.notlar.push(sec.length + ' cevaptan en yeni ' + tavan + ' tanesi okundu'); sec = sec.slice(0, tavan); }
@@ -1113,6 +1198,9 @@
       const m = await KH.bankaMetni(bag, d, e);
       if (!m.metin) Object.assign(c, { kod: 'F', sonuc: KH.BANKA_SONUC.F, tutar: null, dayanak: '', notlar: ['Yazının metni okunamadı (taranmış görüntü ya da tanınmayan biçim)'] });
       else { Object.assign(c, KH.bankaCoz(m.metin)); if (c.kod === 'E') c.alinti = KH.bankaAlinti(m.metin); }
+      if (!/BANK|KATILIM|FİNANS/.test(buyuk(e.gonderen))) c.notlar = (c.notlar || []).concat(['Gönderen banka görünmüyor (üçüncü kişinin cevabı)']);
+      const onceki = eski[bankaAnahtari(e.gonderen)];
+      if (onceki) c.notlar = (c.notlar || []).concat(['Aynı bankanın ' + onceki.length + ' eski cevabı okunmadı (' + onceki.slice(0, 4).join(', ') + (onceki.length > 4 ? ', …' : '') + ')']);
       r.cevaplar.push(c);
     }
     return r;
@@ -1122,11 +1210,11 @@
   KH.bankaOzeti = function (b) {
     if (!b) return '';
     if (!b.cevaplar || !b.cevaplar.length) return b.durum || '';
-    const ad = { A: 'bloke/haciz', B: 'haciz işlendi', C: 'bakiye yok', D: 'hesap yok', E: 'elle bakın', F: 'okunamadı' };
-    const p = ['A', 'B', 'C', 'D', 'E', 'F'].map(function (kod) {
+    const ad = { G: 'para gönderildi', A: 'bloke/haciz', B: 'haciz işlendi', C: 'bakiye yok', D: 'hesap yok', E: 'elle bakın', F: 'okunamadı' };
+    const p = ['G', 'A', 'B', 'C', 'D', 'E', 'F'].map(function (kod) {
       const l = b.cevaplar.filter(function (c) { return c.kod === kod; });
       if (!l.length) return '';
-      const ayrinti = kod === 'A' || kod === 'B' || kod === 'E' || kod === 'F'
+      const ayrinti = kod !== 'C' && kod !== 'D'
         ? ' (' + l.map(function (c) { return c.banka + (typeof c.tutar === 'number' ? ' ' + tutarYaz(c.tutar) + ' TL' : ''); }).join(', ') + ')' : '';
       return ad[kod] + ' ' + l.length + ayrinti;
     }).filter(Boolean);
@@ -1300,7 +1388,7 @@
         }
         b.zaman = new Date().toISOString();
         if (!b.gecici) { bankalar[y.x.anahtar] = b; depoYaz(bankalar, DEPO_BANKA); }
-        if (b.cevaplar.some(function (c) { return c.kod === 'A' || c.kod === 'B'; })) olumlu++;
+        if (b.cevaplar.some(function (c) { return c.kod === 'G' || c.kod === 'A' || c.kod === 'B'; })) olumlu++;
         yapilan++;
         const li = d.createElement('li');
         li.value = y.sira;
@@ -1316,7 +1404,7 @@
       calisiyor = false;
       dugmeler(false);
       if (durdu) durum(durdu, true);
-      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosyanın banka cevapları okundu; ' + olumlu + ' dosyada bloke ya da işlenmiş haciz var. "Excel\'i indir" ile alın (ikinci sayfa: Banka Cevapları).');
+      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosyanın banka cevapları okundu; ' + olumlu + ' dosyada gönderilen para, bloke ya da işlenmiş haciz var. "Excel\'i indir" ile alın (ikinci sayfa: Banka Cevapları).');
     };
     /* İkinci geçiş: kararı olan dosyalarda talimat dosyasını borçlu adıyla arar; sonuç aynı kayda (isim) yazılır */
     $('.kh-isim').onclick = async function () {
