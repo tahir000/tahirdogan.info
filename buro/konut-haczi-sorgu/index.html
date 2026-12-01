@@ -170,14 +170,14 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar; banka sorgusunda bankalardan gelen cevap yazılarını açıp okur. Banka yazılarının metni saklanmaz, yalnız sonucu saklanır. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
 <li>İstekler arasında en az 4 saniye bekler (panelden değiştirilebilir, en az 2). UYAP yanıt vermezse artan aralarla üç kez yeniden dener, düzelmezse durur; yanıtsız kalan dosya "bulunamadı" sayılmaz.</li>
-<li>UYAP oturumu kapanırsa ya da güvenlik doğrulaması isterse durur.</li>
+<li>UYAP oturumu kapanırsa ya da güvenlik doğrulaması isterse durur. UYAP belge yerine "eş zamanlı olarak birden fazla sorgulama yapamazsınız" uyarısı verirse belgeyi 6, 12 ve 25 saniye arayla yeniden ister; uyarı sürerse durur.</li>
 <li>Excel ve sonuçlar tarayıcıdan dışarı gönderilmez; sonuçlar yalnız bu tarayıcıda, İmza Pro sayfasının deposunda saklanır. UYAP Sorgu Aracı ya da başka biri aynı hesapla sorgu yaparken çalıştırmayın.</li>
 </ul>
 </section>
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.2.2 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.2.3 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

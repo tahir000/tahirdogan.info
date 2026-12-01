@@ -36,7 +36,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.2.2';
+  const SURUM = '1.2.3';
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -683,6 +683,7 @@
           await uyu(ES_ZAMANLI[deneme]);
           continue;
         }
+        if (deneme > 0 && o.bildir) o.bildir('(belge yeniden istendi ve alındı, devam ediliyor)');
         return b;
       }
     }
@@ -1129,9 +1130,22 @@
     /* Tablo 3 (TEB): "… Hesap Bakiyesi … Önce Gelen Haciz  Doğrudan Haczedilen Tutar"; hesap yoksa satır "YOK YOK - YOK" */
     if (ara('ÖNCEGELENHACİZ') >= 0 && ara('DOĞRUDANHACZEDİLENTUTAR') >= 0) {
       const son = duzenli('DOĞRUDANHACZEDİLENTUTAR', h.bozuk, 'g');
-      let kuyruk = h.S, x;
-      while ((x = son.exec(h.S))) kuyruk = h.S.slice(x.index);
-      if (/YOKYOKYOK/.test(kuyruk)) return bitir('D', 'tablo: hesap yok');
+      let sonYer = 0, x;
+      while ((x = son.exec(h.S))) sonYer = x.index;
+      /* Satır: "… Vadesiz TL/… 0.26 TL 0.26 VAR 0.00 TL" = hesap bakiyesi, para cinsi, TL karşılığı, önce gelen haciz, doğrudan haczedilen tutar */
+      const govde = D.slice(dKonum(sonYer)), satirlar = [];
+      const re3 = new RegExp(SAYI + '\\s+([A-Z]{2,4})\\s+' + SAYI + '\\s+(VAR|YOK)\\s+' + SAYI, 'g');
+      while ((x = re3.exec(govde))) satirlar.push({ doviz: x[2], bakiye: tutarSayi(x[3]), once: x[4] === 'VAR', haczedilen: tutarSayi(x[5]) });
+      if (satirlar.length) {
+        const bakiye = topla(satirlar, 'bakiye'), hacz = topla(satirlar, 'haczedilen');
+        const onceli = satirlar.some(function (s) { return (s.bakiye > 0 || s.haczedilen > 0) && s.once; });
+        if (satirlar.some(function (s) { return s.bakiye > 0 && !/^(TL|TRY)$/.test(s.doviz); })) r.notlar.push('Döviz ya da altın hesabı var; tutar TL karşılığıdır');
+        if (hacz > 0) return bitir(onceli ? 'B' : 'A', 'tablo: doğrudan haczedilen ' + tutarYaz(hacz) + ', bakiye ' + tutarYaz(bakiye) + (onceli ? '; önce gelen haciz var' : ''), hacz);
+        if (bakiye > 0 && onceli) return bitir('B', 'tablo: bakiye ' + tutarYaz(bakiye) + ', doğrudan haczedilen 0; önce gelen haciz var', bakiye);
+        if (bakiye > 0) { r.notlar.push('Tabloda bakiye ' + tutarYaz(bakiye) + ' görünüyor ama doğrudan haczedilen tutar 0'); return r; }
+        return bitir('C', 'tablo: ' + satirlar.length + ' hesap, bakiye 0');
+      }
+      if (/YOKYOKYOK/.test(h.S.slice(sonYer))) return bitir('D', 'tablo: hesap yok');
       r.notlar.push('Tabloda hesap bilgisi var; tutarlar için yazıya bakın');
       return r;
     }
