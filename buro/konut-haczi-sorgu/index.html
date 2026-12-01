@@ -40,7 +40,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <div class="kap">
 <a class="geri" href="../">← Büro Araçları</a>
 <h1>Konut Haczi Sorgu</h1>
-<p>Konut haczi talebi gönderilen icra dosyalarını İmza Pro üzerinden UYAP'ta sorgular; sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş dosyasını ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. Yalnız sorgular.</p>
+<p>Konut haczi talebi gönderilen icra dosyalarını İmza Pro üzerinden UYAP'ta sorgular; sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş dosyasını ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. İstenirse dosyaya bankalardan gelen haciz cevaplarını da okuyup sonucunu yazar. Yalnız sorgular.</p>
 </div>
 </header>
 <main class="kap">
@@ -109,6 +109,28 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 </section>
 
 <section>
+<h2>Banka cevapları</h2>
+<p><strong>Banka cevaplarını sorgula</strong> düğmesi, seçtiğiniz aralıktaki dosyalarda bankalardan gelen haciz cevaplarını ("Bankadan Gelen Cevap Yazısı" ve "89/1 Haciz İhbarnamesi Cevabı") okur. Aşama sorgusundan bağımsızdır: liste yüklüyse önce aşamaları sorgulamanız gerekmez.</p>
+<ol>
+<li>Dosyanın evrak listesinden banka cevaplarını ayırır. Aynı banka birden çok cevap vermişse yalnız en son cevabı okur.</li>
+<li>Cevabın metnini bulur: önce ekteki PDF, yoksa ekteki KEP paketi (.eyp), o da yoksa ana evrak. KEP bildirimi ve e-posta zarfı gibi ekleri açmaz. Cevap başına çoğunlukla tek belge iner.</li>
+<li>Metni bankaların kullandığı kalıp cümlelere ve hesap tablolarına göre sınıflandırır, varsa tutarı çıkarır.</li>
+</ol>
+<div class="tablo">
+<table>
+<tr><th>Sonuç</th><th>Anlamı</th></tr>
+<tr><td>BLOKE / HACİZ UYGULANDI</td><td>Hesaptaki tutar dosya adına bloke edilmiş ya da haczedilmiş. Tutar sütununda bloke edilen tutar yazar.</td></tr>
+<tr><td>HACİZ İŞLENDİ (ÖNCELİKLİ HACİZ YA DA REHİN VAR)</td><td>Hesapta bakiye var ve haciz şerhi işlenmiş, ama önce gelen hacizler ya da bankanın rehni var. Tutar, hesaptaki bakiyedir; dosyaya ödenecek tutar değildir.</td></tr>
+<tr><td>HESAP VAR, BAKİYE YOK</td><td>Borçlunun hesabı var, bakiyesi sıfır.</td></tr>
+<tr><td>HESAP / HAK-ALACAK YOK</td><td>Banka borçlu adına hesap ya da hak-alacak kaydı bulunmadığını bildirmiş.</td></tr>
+<tr><td>ELLE BAKIN</td><td>Yazı bilinen kalıplara uymuyor. Not sütununda yazının ilk cümleleri bulunur.</td></tr>
+<tr><td>OKUNAMADI</td><td>Yazı taranmış görüntü ya da metni çıkarılamayan bir biçimde.</td></tr>
+</table>
+</div>
+<p class="not">Dosya başına iki istek ve cevap başına bir belge gider; 12 bankadan cevap gelmiş bir dosya yaklaşık bir dakika sürer. Sonuç yazının ifadesinden çıkarılır: işlem yapmadan önce olumlu görünen cevapların aslına bakın. Döviz ve altın hesaplarında tutar, tabloda yazan kur ile çarpılarak hesaplanır; notta belirtilir.</p>
+</section>
+
+<section>
 <h2>Excel'e yazılanlar</h2>
 <div class="tablo">
 <table>
@@ -123,9 +145,11 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>1 – 7 tarihleri</td><td>Sürecin her adımındaki evrakın tarihi.</td></tr>
 <tr><td>İsimle Arama</td><td>İkinci geçişin sonucu: yeni talimat dosyası bulundu, evrak listesindeki doğrulandı, talimat dosyası çıkmadı ya da çıkanlar başka dosyaya ait. Aranmamış dosyada boştur.</td></tr>
 <tr><td>Borçlunun Diğer Talimat Dosyaları</td><td>Aynı borçlunun başka bir ana dosyasından açılmış talimat dosyaları: talimat dairesi, numarası ve hangi ana dosyadan geldiği.</td></tr>
+<tr><td>Banka Cevapları</td><td>Banka sorgusunun özeti: kaç cevap okunduğu, bloke ya da haciz işlenen bankalar ve tutarları, bakiyesi ya da hesabı olmayan banka sayısı. Sorgulanmamış dosyada boştur.</td></tr>
 <tr><td>Not</td><td>Elle bakılması gereken durumlar ve kapalı dosya uyarısı.</td></tr>
 </table>
 </div>
+<p class="not">Banka sorgusu yapıldıysa Excel'e ikinci bir sayfa eklenir: <strong>Banka Cevapları</strong>. Her banka cevabı bir satırdır: icra dairesi, dosya no, banka, cevap tarihi, evrak türü, sonuç, tutar (sayı olarak), sonucun dayandığı ifade ve not. Süzgeçle "Sonuç" sütunundan yalnız bloke ve haciz işlenenleri görebilirsiniz.</p>
 </section>
 
 <section>
@@ -136,13 +160,14 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>Talimat yazıldıktan sonra yeni bir taşınır haciz talebi atılmışsa notta tarihiyle görünür: yeni bir adres için atıldıysa o süreç 1. aşamadadır.</li>
 <li>Karar okunamazsa mahkeme ve esas numarası evrak listesinden yazılır, karar no ve sonuç boş kalır.</li>
 <li>Dosya UYAP'ta giriş yapılan avukatın hesabıyla görünmüyorsa "Dosya bulunamadı" yazılır.</li>
+<li>Banka cevabında "ELLE BAKIN" ve "OKUNAMADI" yazan satırlar ile bloke ya da haciz işlendiği görünen cevapların aslına UYAP'tan bakın: banka yazıları serbest metindir, bot yalnız tanıdığı kalıpları sınıflandırır.</li>
 </ul>
 </section>
 
 <section>
 <h2>Güvenlik ve sınırlar</h2>
 <ul>
-<li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
+<li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar; banka sorgusunda bankalardan gelen cevap yazılarını açıp okur. Banka yazılarının metni saklanmaz, yalnız sonucu saklanır. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
 <li>İstekler arasında en az 4 saniye bekler (panelden değiştirilebilir, en az 2). UYAP yanıt vermezse artan aralarla üç kez yeniden dener, düzelmezse durur; yanıtsız kalan dosya "bulunamadı" sayılmaz.</li>
 <li>UYAP oturumu kapanırsa ya da güvenlik doğrulaması isterse durur.</li>
 <li>Excel ve sonuçlar tarayıcıdan dışarı gönderilmez; sonuçlar yalnız bu tarayıcıda, İmza Pro sayfasının deposunda saklanır. UYAP Sorgu Aracı ya da başka biri aynı hesapla sorgu yaparken çalıştırmayın.</li>
@@ -151,7 +176,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.1.1 · Kasım 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.2.0 · Aralık 2026 ·<a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>
