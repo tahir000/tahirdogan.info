@@ -154,7 +154,7 @@
 
   const blob = await KH.excelYaz([st, KH.satir(k0, null)]);
   const geri = await KH.excelHucreler(new Uint8Array(await blob.arrayBuffer()));
-  esit('Excel: yazılan dosya yeniden okunabiliyor', [geri[1].A, geri[1].U, geri[1].V, geri[1].W, geri[2].B, geri[2].D, geri[2].L, geri[3].W], ['İcra Dairesi', 'İsimle Arama', 'Borçlunun Diğer Talimat Dosyaları', 'Not', '2030/1234', '7 - Talimat dosyası açıldı', '2030/321', 'Sorgulanmadı']);
+  esit('Excel: yazılan dosya yeniden okunabiliyor', [geri[1].A, geri[1].U, geri[1].V, geri[1].W, geri[1].X, geri[2].B, geri[2].D, geri[2].L, geri[3].X], ['İcra Dairesi', 'İsimle Arama', 'Borçlunun Diğer Talimat Dosyaları', 'Banka Cevapları', 'Not', '2030/1234', '7 - Talimat dosyası açıldı', '2030/321', 'Sorgulanmadı']);
   esit('Excel: listedeki öteki hücreler "Listedeki Bilgi" sütununa taşınır', [kb1.kayitlar[0].bilgi, KH.satir(kb1.kayitlar[0], null)[2], KH.kayitlar(baslikli, '').kayitlar[0].bilgi, KH.BASLIKLAR[2]], ['Taşınır Haciz Talebi', 'Taşınır Haciz Talebi', '1 | X', 'Listedeki Bilgi']);
 
   /* ---------- UYAP taklidiyle uçtan uca ---------- */
@@ -187,9 +187,9 @@
       if (m) return yanit(belgeler[decodeURIComponent(m[1])] || new Uint8Array([37, 80, 68, 70]));
       return yanit({}, 404);
     };
-    return { bag: KH.baglanti({ fetch: getir, onek: '/', aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1] }), gunluk: gunluk };
+    return { bag: KH.baglanti({ fetch: getir, onek: '/', aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1], pdfMetni: ayar.pdfMetni }), gunluk: gunluk };
   }
-  const uyapEvrak = function (e, id) { return { evrakId: id, tur: e.tur, aciklama: e.aciklama, sistemeGonderildigiTarih: e.tarih, onaylandigiTarih: e.tarih, gonderenYerKisi: e.gonderen, gonderenDosyaNo: e.gonderenDosyaNo, ekEvrakListesi: e.ekTurleri ? [{ evrakId: 'ek', sira: 1, ekTuru: e.ekTurleri }] : [] }; };
+  const uyapEvrak = function (e, id) { return { evrakId: id, tur: e.tur, aciklama: e.aciklama, sistemeGonderildigiTarih: e.tarih, onaylandigiTarih: e.tarih, gonderenYerKisi: e.gonderen, gonderenDosyaNo: e.gonderenDosyaNo, ekEvrakListesi: e.ekler ? e.ekler.map(function (y, i) { return { evrakId: y.evrakId, sira: i + 1, ekTuru: y.ad }; }) : e.ekTurleri ? [{ evrakId: 'ek', sira: 1, ekTuru: e.ekTurleri }] : [] }; };
   const s0 = await KH.dosyaSorgula(taklit([uyapEvrak(E.talep, 'a'), uyapEvrak(tensip('11/01/2030', 'Karar/Red', hEk), 'r')]).bag, { daire: 'Örnek 1. İcra Dairesi', no: '2030/1234' });
   esit('Uçtan uca: tensip zaptının eki evrak listesinden okunur (talep reddedilmiş)', [s0.ozet.adim, s0.ozet.adimAdi], [1, 'Haciz talebi reddedildi']);
   const tumListe = [uyapEvrak(E.talep, 'a'), uyapEvrak(E.maas, 'b'), uyapEvrak(E.yazi, 'c'), uyapEvrak(E.tevzi, 't1'), uyapEvrak(E.karar, 'k1'), uyapEvrak(E.talep2, 'd'), uyapEvrak(E.talimat, 'g1'), uyapEvrak(E.gelen, 'e')];
@@ -216,7 +216,7 @@
 
   const t4 = taklit(tumListe, { kapali: true });
   const s4 = await KH.dosyaSorgula(t4.bag, k0);
-  esit('Açıkta bulunmayan dosya kapalılarda aranır', [s4.dosyaDurum, s4.ozet.adim, /Dosya durumu: Kapalı/.test(KH.satir(k0, s4)[22])], ['Kapalı', 7, true]);
+  esit('Açıkta bulunmayan dosya kapalılarda aranır', [s4.dosyaDurum, s4.ozet.adim, /Dosya durumu: Kapalı/.test(KH.satir(k0, s4)[23])], ['Kapalı', 7, true]);
 
   const s5 = await KH.dosyaSorgula(taklit(tumListe).bag, { daire: 'Örnek 1. İcra Dairesi', no: '2030/4321' });
   esit('UYAP\'ta olmayan dosya', [s5.ozet, s5.durum], [null, 'Dosya bulunamadı']);
@@ -305,6 +305,93 @@
   const bosTal = Object.assign({}, tal1, { dosyaId: 'T9', dosyaNo: '2030/700' });
   const imI = await KH.talimatAra(taklit(tumListe, { isim: acikta([ana, bosTal]), talimatEvrak: { T9: { '2030/700(Talimat Dosyası)': [] } } }).bag, k0, sKarar(4));
   esit('İsimle arama: talimat dosyasının içeriği okunamazsa başka dosyaya ait sayılmaz, notta belirtilir', [imI.durum, imI.diger, /doğrulanamadı/.test(imI.notlar.join(' '))], ['Talimat dosyası çıkmadı (açık ve kapalı dosyalarda)', [], true]);
+
+  /* ---------- Banka cevapları ---------- */
+  /* Metinler gerçek banka yazılarının kalıplarıyla, uydurma kişi ve hesap bilgileriyle yazıldı; pdf.js'in harf arası boşlukları da taklit edildi */
+  const coz = function (m) { const c = KH.bankaCoz(m); return [c.kod, c.tutar, c.dayanak]; };
+  const ilgi = 'Sayı: 2030 - 056457 Örnek, 19/02/2030\n T .C.\n ÖRNEK 1. İCRA DAİRESİ\'NE\n İLGİ: 15/02/2030 tarഴh ve 2030/1234 sayılı yazınız\n İlgili yazınız 18/02/2030 tarihinde tebliğ edilmiş olup; bankamız kayıtlarında yapılan araştırma neticesinde;\n ';
+  esit('Banka: hesap var, bakiye 0 (cümle içinde, harfler ayrık)', coz(ilgi + 'ÖRNEK BORÇLU( T .C.Kimlik No:1 2345678901) kişisinin Örnek Şube Şubemizde 965849 no.lu\n hesabının bulunduğu anlaşılmıştı r . Ancak anılan hesabın bakiyesi 0. - TL olduğundan hacziniz tatbik\n edilememişti r .\n Bu nedenle haciz yazınıza süresi içerisinde itiraz ederiz.'), ['C', null, 'bakiyesi 0 tl']);
+  esit('Banka: bakiye mevcut değildir / sıfır bakiyeli / 0 (sıfır)', [
+    coz(ilgi + 'ÖRNEK BORÇLU \'nin Bankamız nezdindeki hesaplarında haczin geldiği 19.02.2030 tarihi itbariyle herhangi bir bakiye mevcut değildir. Bu sebeple hacziniz tatbik edilememiştir.')[0],
+    coz('2680.83 TL BORÇ TUTARI :\nÖRNEK BORÇLU\'ın;\nBankamız nezdinde,\nÖRNEK Şubemiz nezdinde,\n1234567 nolu, TÜRK LİRASI VADESİZ 0\nbakiyeli hesaplarının bulunduğu tespit edilmiştir.\nSıfır bakiyeli hesabına haciz tatbik edilememiştir. Bilindiği üzere ilgili kanun hükümleri gereğince')[0],
+    coz(ilgi + 'Borçlu ÖRNEK BORÇLU adına ÖRNEK Şubemiz nezdinde 123456 no\'lu hesap mevcuttur. Hesap\n bakiyesi, 0 (sıfır) olup, dosyanız borçlusunun nezdimizde başkaca mevduat, hak ve alacağı\n bulunmamaktadır. Bu sebeple ilgili haciz şerhiniz işlenememiştir.')[0],
+    coz(ilgi + 'İlgi yazınızda belirtilen Borçlu ÖRNEK BORÇLU ’nın Bankamız nezdinde 5494073 nolu\n hesabı/hesapları olup; herhangi bir hakkı, malı veya alacağı bulunmadığı anlaşıldığından haciz\ntatbik edilememiştir.')[0]], ['C', 'C', 'C', 'C']);
+  esit('Banka: hesap ya da hak-alacak yok (beş ayrı kalıp)', [
+    coz(ilgi + 'hesaplarına haciz şerhi işlenmesi kararı verdiğiniz borçlunun/borçluların yazınızın tebellüğ tarihi itibariyle\nBankamız nezdinde hak ya da alacaklarının bulunmadığı belirlenmiştir. Bu nedenle itiraz ediyoruz.')[0],
+    coz(ilgi + 'adı geçen ÖRNEK BORÇLU adına tüm şubelerimiz nezdinde 17/02/2030 tarih, 10:50\nsaat itibariyle herhangi bir hak ve alacağı bulunmadığından hacziniz tatbik edilememiştir.')[0],
+    coz('C: 2030/1234 sayılı haciz bildiriminiz;\nYukarıda dosya no.su yazılı haciz bildiriminiz, GENEL M Ü D Ü RL ÜĞÜ M Ü ZE tebli ğ edilmi ş olup, yapılan inceleme ve\nara ş tırma sonucu,\n1\n Ö RNEK BOR Ç LU \'a ait hak ve alacak bulunmamaktadır.\nBilindi ğ i ü zere haciz kararları bor ç lunun 3. ş ahıs nezdindeki mevcut ve bilinen hak ve alacakları ü zerine uygulanabilece ğ inden')[0],
+    coz(ilgi + 'araştırma sonucunda borçlu/borçlular adına hak ve alacak kaydına rastlanılamadığından haciz\n şerhiniz işlenememiştir.\n Diğer taraftan, haciz k ararları mevcut ve bilinen alacakları üzerine uygulanabilec eğinden')[0],
+    coz(ilgi + 'ÖRNEK BORÇLU adına kayıtlı mevcut hak ve alacağa rastlanılmaması sebebi ile haciz\n kararınız uygulanamamıştır.\n İtirazımızı bilgilerinize rica ederiz.')[0]], ['D', 'D', 'D', 'D', 'D']);
+  esit('Banka: önceki hacizlerden sonra haciz şerhi işlenmiş (tutar tablodan)', coz('İ LG İ : 15.02.2030 tarih ve 2030/1234 say ı l ı haciz ihbarnameniz.\n 12345678901 ÖRNEK BORÇLU ı n bankam ı z nezdinde a ş a ğı da belirtilen ürün/ürünleri\n rastlan ı lm ış t ı r.\n Ancak hesapta/hesaplarda bulunan tutarlar üzerinde muhtelif haciz/hacizler bulunmaktad ı r. Hesapta\n bulunan tutara muhtelif hacizlerden sonra gelmek kayd ı ile haciz ş erhiniz i ş lenmi ş tir.\n Muhtelif hacizler için al ı nan blokeler\n Hesap No Ürün Tipi Hesap Bakiyesi\n 1261 - 6613685 VADES İ Z 4,30 TL\n Bakiye dosya alaca ğı n ı z yönünden haciz tatbik imkan ı n ı n bulunmad ığı'), ['B', 4.3, 'haciz şerhiniz işlenmiştir']);
+  const bloke = KH.bankaCoz('5.000,00 TL BORÇ TUTARI\n İ LG İ : 8.10.2030 tarih ve 2030/1234 say ı l ı haciz ihbarnameniz.\n 12345678901 ÖRNEK BORÇLU ı n bankam ı z nezdinde a ş a ğı da belirtilen ürün/ürünlere kurumunuz ad ı na\n haciz ş erhiniz i ş lenerek Müdürlü ğ ünüz ad ı na blokeye al ı nd ığı n ı ,\n Kurumunuz ad ı na al ı nan blokeler\n Hesap No Ürün Tipi Hesap Bakiyesi Vade Tarihi\n 499 - 6677456 VADES İ Z 0,39 TL\n Ayr ı ca dosyan ı z borçlusunun Bankam ı za borçlar ı /riskleri mevcut olup, Bankam ı z ı n rehin, hapis, takas ve mahsup haklar ı bulunmaktad ı r. Ayr ı ca, hesapta/hesaplarda\n bulunan tutarlar üzerinde muhtelif haciz/hacizler bulunmaktad ı r.');
+  esit('Banka: bloke; takip borcu tutar sayılmaz, başka haciz ve rehin notta', [bloke.kod, bloke.sonuc, bloke.tutar, bloke.dayanak, bloke.notlar], ['A', 'BLOKE / HACİZ UYGULANDI', 0.39, 'blokeye alındığını', ['Yazıda başka haciz ya da banka rehni de anılıyor']]);
+  esit('Banka: takyidatlardan sonra gelmek üzere haciz şerhi (harfler ayrık, tutar noktalı)', coz('C: 2030/1234 sayılı haciz bildiriminiz;\n Ö RNEK BOR Ç LU \'a ait\nÖRNEK Ş ubemizde bulunan 0215988 nolu hesapta 2.22 TL bulunmaktadır.\nMezkur mebla ğ lar ü zerinde daha ö nceden hacizler bulunmaktadır.\nS ö zkonusu takyidatlardan sonra gelmek ü zere mezkur mebla ğ lar ü zerine M ü d ü rl üğü n ü z adına haciz ş erhi konulmuştur.'), ['B', 2.22, 'adına haciz şerhi işlenmiştir']);
+
+  const halkBas = 'Konusu : 15.02.2030 t arihli müzekkereniz hakkında,\n yapılan\nişlemler sayfa devamında belirtilmektedir. Borçlu/Borçlular adına başkaca hak ve alacak kaydına rastlanılamamıştır.\nBu nedenle; haciz ihbarnamenize/müzekkerenize süresinde itiraz ediyoruz.\n Kimlik Ad\nSoyad/Unvan\nHesap No Hesap Tür Bakiye Döviz Kod Bşk.Hcz/Tedb/İflas. Banka Rehni\n 12345678901 ÖRNEK\nBORÇLU\n987654321 ';
+  esit('Banka tablosu (bakiye, başka haciz, rehin): 0 / bakiye var / bakiye var ve başka haciz var', [coz(halkBas + 'Vadesiz 0.0 TL Yok Yok\n Bilgilerinize sunarız,'), coz(halkBas + 'Vadesiz 150.75 TL Yok Yok\n Bilgilerinize sunarız,'), coz(halkBas + 'Vadesiz 150.75 TL Var Yok\n Bilgilerinize sunarız,').slice(0, 2)],
+    [['C', null, 'tablo: 1 hesap, bakiye 0'], ['A', 150.75, 'tablo: bakiye 150,75'], ['B', 150.75]]);
+  esit('Banka tablosu (bakiye ve işlenen haciz tutarı): rehin ve başka haciz varken işlenen haciz', coz('İlgi: 01.10.2030 tarihli 2030/1234 sayılı haciz yazınız.\n araştırma\n sonucunda yapılan işlemle r arka sayfada belirtilmektedir. Borçlu/Borçlular adına başkaca hak\n ve alacak kaydına rastlanılamamıştır.\n Ancak haczedilen h ak ve alacaklar üzerinde öncelikli olarak Bankamız rehin/alacak\n hakkı bulunduğundan, haciz şerhi Bankamız rehin/alac ak hakkından sonra gelmek üzere\n işlenmiştir.\n Döviz\n Kodu/Biri\n m\n Bakiye İşlenen\n Haciz\n Tutarı/No\n minal\n Başka\n Haciz/Ted\n bir/İflas\n Başka\n Haciz/Ted\n bir/İflas\n Adet\n Banka\n Rehni/Ala\n cağı\n 15 -\n ÖRNEK\n ŞUBESİ\n 123456789 5001 Ö RNEK\n BORÇLU\n 12345678901\n 700\n VADESİZ -\n SABİT\n FAİZLİ\n TRY 20,25 20,25 VAR 6 VAR\n'),
+    ['B', 20.25, 'tablo: bakiye 20,25, işlenen haciz 20,25; başka haciz ya da banka rehni var']);
+  const katilimBas = 'İlgi: 15/02/2030 tarih ve 2030/1234 sayılı haciz yazınız\n doğrudan\n Müdürlüğünüz adına haczedilen bir bakiye var ise tutarı vb . şeklindeki ayrıntıları da içerecek biçimde\n oluşturulan sonuçlar aşağıdaki tabloda açıklanmıştır .\n TCKN\n /VKN\n Takip\n Borçlusu\n Hesap No/\n Ek.no\n Hesap\n Türü\n Döviz\n Cinsi\n Bakiye\n /Adet\n Kur/\n Birim\n Fiyat\n Doğrudan\n Haczedilen\n Tutar/\n Adet\n Başka\n Haciz\n Banka\n Rehin\n Alacağı\n Ortak\n Hesap\n Maaş\n 12345678901 ÖRNEK BORÇLU ';
+  const dipnot = '\n 1 \nBanka rehin alacağı “ VAR ” olarak belirtilen hesaplarda borçlu nun / borçluların Bankamıza da borç ve riskleri bulunduğundan , Bankamızın rehin , hapis ve takas mahsup haklarından sonra hüküm ifade etmek\n üzere hacziniz işlenmiştir .';
+  esit('Katılım bankası tablosu: bakiye 0 / altın hesabı (başka haciz ve rehin var) / doğrudan haczedilen tutar', [
+    coz(katilimBas + '3845154 - - 0.00 0.00 0.00 - - - - - Hayır' + dipnot),
+    coz(katilimBas + '9876543 - 101 \nCari\n Hesap\n ALT\n (gr) \n0.06 6810.21 0.00 Var Var Yok Hayır' + dipnot),
+    coz(katilimBas + '9876543 - 1 Cari Hesap TL 250.00 1.00 250.00 Yok Yok Hayır' + dipnot)],
+    [['C', null, 'tablo: 1 hesap, bakiye 0'], ['B', 408.61, 'tablo: bakiye 408,61, doğrudan haczedilen 0; başka haciz ya da banka rehni var'], ['A', 250, 'tablo: doğrudan haczedilen 250,00, bakiye 250,00']]);
+  const tebBas = 'İlgi a : 15/02/2030 tarih, 2030/1234 sayılı yazınız ,\ndoğrudan haczedilen bir bakiye var ise tutarı aşağıdaki tabloda açıklanmıştır.\n Tckn No/VKN \nTakip\nBorçlusu \nŞube Adı Hesap No \nHesap\nTürü \nHesap Bakiyesi\nPara Cinsi\n/ Türü TL. Karşılığı\nÖnce\nGelen\nHaciz\nDoğrudan\nHaczedilen Tutar\nDoğrudan\nHaczedilen\nTutar Alanı\nCinsi/Türü\n12345678901 \nÖRNEK\nBORÇLU \n';
+  esit('Önce gelen haciz sütunlu tablo: hesap yoksa "hesap yok", hesap varsa elle bakın', [coz(tebBas + 'YOK YOK - YOK - - - -\n AD SOYAD\n Yönetici'), KH.bankaCoz(tebBas + 'ÖRNEK ŞUBESİ 123 VADESİZ 150,00 TL 150,00 YOK 150,00 TL\n AD SOYAD').kod], [['D', null, 'tablo: hesap yok'], 'E']);
+  esit('Banka: dipnottaki kalıp cümle ("hacziniz işlenmiştir") sonucu etkilemez; işlem açıklaması okunur', coz('İlgi: 15.02.2030 tarihli 2030/1234 sayılı yazınız\n araştrma sonucunda Bankamızca yapılan işlem detaylarına aşağıda yer verilmiştr.\n * Banka rehin alacağı olarak belirtlen hesaplarda borçlu/borçluların Bankamıza da borç ve riskleri bulunduğundan, Bankamızın rehin, hapis ve takas mahsup haklarından sonra hüküm ifade etmek üzere hacziniz işlenmiştr.\n HBN NO TCKN / VKN / YKN ADI SOYADI / UNVANI BANKA REHİN ALACAĞI(TL) HACİZ SIRA NO İŞLEM AÇIKLAMASI İŞLEM TARİHİ\n IHCZ30-919490 12345678901 ÖRNEK BORÇLU - - - - 0,00 0,00 0,00 0 H Müşterimizin hesabında bakiye bulunmadığından haciz\n talebiniz yerine getrilmemiştr. 17.02.2030'), ['C', null, 'bakiye bulunmadığından']);
+  const bilinmeyen = KH.bankaCoz(ilgi + 'Sayın ilgili, yazınız incelenmek üzere ilgili birimimize iletilmiş olup değerlendirme sonucu ayrıca bildirilecektir. Saygılarımızla.');
+  esit('Banka: bilinen kalıba uymayan yazı "elle bakın", çok kısa metin de', [bilinmeyen.kod, bilinmeyen.notlar, KH.bankaCoz('kısa').kod, /İLGİ: 15\/02\/2030/.test(KH.bankaAlinti(ilgi + 'ÖRNEK 12345678901 no')), /12345678901/.test(KH.bankaAlinti(ilgi + 'ÖRNEK 12345678901 no'))],
+    ['E', ['Yazı bilinen kalıplara uymuyor'], 'E', true, false]);
+  esit('Banka adı ve evrak türü', [KH.bankaAdi('Tebligat Yapılacak 3. Taraf AKBANK TÜRK ANONİM ŞİRKETİ'), KH.bankaAdi('Tebligat Yapılacak 3. Taraf TÜRKİYE HALK BANKASI ANONİM ŞİRKETİ GENEL MÜDÜRLÜĞ'), KH.bankaAdi('Tebligat Yapılacak 3. Taraf TÜRKİYE VAKIFLAR BANKASI TÜRK ANONİM ORTAKLIĞI'),
+    KH.bankaEvrakMi({ tur: 'Bankadan Gelen Cevap Yazısı' }), KH.bankaEvrakMi({ tur: '89/1 Haciz İhbarnamesi Cevabı' }), KH.bankaEvrakMi({ tur: 'İcra Daireleri Banka Haciz Yazısı' })], ['AKBANK', 'TÜRKİYE HALK BANKASI', 'TÜRKİYE VAKIFLAR BANKASI', true, true, false]);
+
+  /* Uçtan uca: cevap metni ek PDF'te, .eyp paketinde ya da ana evrakta; aynı bankanın eski cevabı okunmaz */
+  const pdf = function (anahtar) { return new TextEncoder().encode('%PDF-' + anahtar); };
+  const pdfMetinleri = {
+    eskiA: ilgi + 'ÖRNEK BORÇLU \'a ait hak ve alacak bulunmamaktadır.',
+    yeniA: 'C: 2030/1234 sayılı haciz bildiriminiz; ÖRNEK BORÇLU \'a ait ÖRNEK Şubemizde bulunan 0215988 nolu hesapta 2.22 TL bulunmaktadır. Mezkur meblağlar üzerinde daha önceden hacizler bulunmaktadır. Sözkonusu takyidatlardan sonra gelmek üzere mezkur meblağlar üzerine Müdürlüğünüz adına haciz şerhi konulmuştur.',
+    gar: ilgi + 'kurumunuz adına haciz şerhiniz işlenerek Müdürlüğünüz adına blokeye alındığını, Kurumunuz adına alınan blokeler Hesap No Ürün Tipi Hesap Bakiyesi 499 - 6677456 VADESİZ 0,39 TL',
+    zir: ilgi + 'araştırma sonucunda borçlu/borçlular adına hak ve alacak kaydına rastlanılamadığından haciz şerhiniz işlenememiştir.',
+    kuv: katilimBas + '3845154 - - 0.00 0.00 0.00 - - - - - Hayır' + dipnot
+  };
+  Object.assign(belgeler, { pEskiA: pdf('eskiA'), pYeniA: pdf('yeniA'), pGar: pdf('gar'), pKuv: pdf('kuv'), zarf: new TextEncoder().encode('<html ><body>KEP İletisi ekte yer almaktadır.</body></html>'),
+    eypZir: new Uint8Array(await KH.zipYaz([await KH.girdiYap('ana_evrak.pdf', pdf('zir'))]).arrayBuffer()) });
+  const bEvrak = function (banka, tarih, id, ekler, tur) { return uyapEvrak({ tur: tur || 'Bankadan Gelen Cevap Yazısı', aciklama: 'Kurum Tarafından Gelen Dönüş Yazısı', tarih: tarih, gonderen: 'Tebligat Yapılacak 3. Taraf ' + banka, ekler: ekler }, id); };
+  const zarfEk = [{ evrakId: 'zarf', ad: 'E-Posta Yazısı.html' }, { evrakId: 'zarf', ad: 'gelen_kep_gönderisi.eml' }];
+  const bankaListesi = [
+    bEvrak('AKBANK TÜRK ANONİM ŞİRKETİ', '20/02/2029', 'zarf', [{ evrakId: 'pEskiA', ad: '0999_1.pdf' }]),
+    bEvrak('AKBANK TÜRK ANONİM ŞİRKETİ', '20/02/2030', 'zarf', [{ evrakId: 'pYeniA', ad: '0999_2.pdf' }, { evrakId: 'zarf', ad: '(1)_dosyaBilgileriV2.xml' }], '89/1 Haciz İhbarnamesi Cevabı'),
+    bEvrak('TÜRKİYE GARANTİ BANKASI ANONİM ŞİRKETİ', '18/02/2030', 'zarf', [{ evrakId: 'pGar', ad: 'ABC.0.0_1_signed.pdf' }, { evrakId: 'zarf', ad: 'gelen_kep_gönderisi.eml' }]),
+    bEvrak('TÜRKİYE CUMHURİYETİ ZİRAAT BANKASI ANONİM ŞİRKETİ', '17/02/2030', 'zarf', [{ evrakId: 'eypZir', ad: 'KEP -7000.eyp' }, { evrakId: 'zarf', ad: 'gelen_kep_gönderisi.eml' }]),
+    bEvrak('KUVEYT TÜRK KATILIM BANKASI ANONİM ŞİRKETİ', '17/02/2030', 'pKuv', zarfEk),
+    bEvrak('ÖRNEK BANK ANONİM ŞİRKETİ', '16/02/2030', 'zarf', zarfEk),
+    uyapEvrak(E.talep, 'a')];
+  const pdfOku = async function (b) { return pdfMetinleri[new TextDecoder().decode(b).replace('%PDF-', '')] || ''; };
+  const tBanka = taklit(bankaListesi, { pdfMetni: pdfOku });
+  const bSonuc = await KH.bankaSorgula(tBanka.bag, k0);
+  esit('Banka sorgusu: her bankanın son cevabı; metin ek PDF, .eyp paketi ya da ana evraktan okunur', [bSonuc.toplam, bSonuc.cevaplar.map(function (c) { return c.banka + ' ' + c.tarih + ' ' + c.kod + (c.tutar ? ' ' + c.tutar : ''); })],
+    [6, ['AKBANK 20.02.2030 B 2.22', 'TÜRKİYE GARANTİ BANKASI 18.02.2030 A 0.39', 'TÜRKİYE CUMHURİYETİ ZİRAAT BANKASI 17.02.2030 D', 'KUVEYT TÜRK KATILIM BANKASI 17.02.2030 C', 'ÖRNEK BANK 16.02.2030 F']]);
+  esit('Banka sorgusu: cevap başına bir belge indirilir (okunamayan için yalnız ana evrak denenir)', tBanka.gunluk.filter(function (u) { return /view_document/.test(u); }).length, 5);
+  esit('Banka özeti (ana sayfa hücresi)', KH.bankaOzeti(bSonuc), '5 cevap: bloke/haciz 1 (TÜRKİYE GARANTİ BANKASI 0,39 TL); haciz işlendi 1 (AKBANK 2,22 TL); bakiye yok 1; hesap yok 1; okunamadı 1 (ÖRNEK BANK)');
+  const bSatir = KH.bankaSatirlari(k0, bSonuc);
+  esit('Banka sayfası satırları: tutar sayı olarak, sonuç ve dayanak yazılı', [bSatir.length, bSatir[0].length, bSatir[1].slice(1, 8), bSatir[4][8]],
+    [5, KH.BANKA_BASLIKLAR.length, ['2030/1234', 'TÜRKİYE GARANTİ BANKASI', '18.02.2030', 'Bankadan Gelen Cevap Yazısı', 'BLOKE / HACİZ UYGULANDI', 0.39, 'blokeye alındığını'], 'Yazının metni okunamadı (taranmış görüntü ya da tanınmayan biçim)']);
+  const ikiSayfa = await KH.excelYaz([KH.satir(k0, null, bSonuc)], bSatir);
+  const ikiBayt = new Uint8Array(await ikiSayfa.arrayBuffer());
+  const s1x = await KH.excelHucreler(ikiBayt), s2x = await KH.excelHucreler(ikiBayt, 2);
+  esit('Excel: banka özeti ana sayfada, cevaplar ikinci sayfada (tutar sayı hücresi)', [s1x[1].W, /^5 cevap: bloke\/haciz 1/.test(s1x[2].W), s1x[2].X, s2x[1].C, s2x[1].G, s2x[3].C, s2x[3].F, s2x[3].G, Object.keys(s2x).length],
+    ['Banka Cevapları', true, 'Aşama sorgulanmadı', 'Banka', 'Tutar', 'TÜRKİYE GARANTİ BANKASI', 'BLOKE / HACİZ UYGULANDI', 0.39, 6]);
+  let tekSayfaHata = '';
+  try { await KH.excelHucreler(new Uint8Array(await (await KH.excelYaz([KH.satir(k0, null)])).arrayBuffer()), 2); } catch (h) { tekSayfaHata = h.message; }
+  esit('Excel: banka sorgusu yoksa ikinci sayfa eklenmez', tekSayfaHata, 'Excel\'de 2. sayfa yok');
+  const bYok = await KH.bankaSorgula(taklit([uyapEvrak(E.talep, 'a')], { pdfMetni: pdfOku }).bag, k0);
+  esit('Banka sorgusu: dosyada banka cevabı yoksa', [bYok.durum, KH.bankaOzeti(bYok), KH.bankaSatirlari(k0, bYok)[0][5]], ['Dosyada banka cevabı yok', 'Dosyada banka cevabı yok', 'Dosyada banka cevabı yok']);
+  const tHepsi = taklit(bankaListesi, { pdfMetni: pdfOku });
+  const bHepsi = await KH.bankaSorgula(tHepsi.bag, k0, { sonCevap: false });
+  esit('Banka sorgusu: istenirse aynı bankanın eski cevapları da okunur', bHepsi.cevaplar.map(function (c) { return c.banka.split(' ')[0] + ' ' + c.kod; }), ['AKBANK B', 'TÜRKİYE A', 'TÜRKİYE D', 'KUVEYT C', 'ÖRNEK F', 'AKBANK D']);
 
   const ol = document.getElementById('sonuc');
   let hata = 0;
