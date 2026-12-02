@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Fişlik Testleri</title>
+<style>
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 20px; color: #1c2433; background: #fff; }
+  pre { white-space: pre-wrap; }
+  #sahne canvas { max-width: 100%; height: auto; border: 1px solid #d2d2d7; }
+</style>
+</head>
+<body>
+<h1>Fişlik Testleri</h1>
+<p>Geliştirme sırasında denemek içindir. Örneklerdeki satıcılar, adresler, vergi, fatura, dosya ve kart numaraları uydurmadır. Son bölüm yan yana beş fiş içeren bir fotoğraf üretir, fişleri ayırıp yazı tanımayla okur; bir iki dakika sürebilir (atlamak için adresin sonuna <code>?ocr=0</code> ekleyin).</p>
+<pre id="sonuc">Çalışıyor...</pre>
+<div id="sahne"></div>
+<script src="../vendor/tesseract/tesseract.min.js"></script>
+<script type="module" src="testler.js"></script>
+</body>
+</html>
