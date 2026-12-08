@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Mazeret Dilekçesi</title>
+<style>
+  :root {
+    --zemin: #f3f5f8; --kart: #ffffff; --cizgi: #dce2ea; --yazi: #1c2433; --soluk: #5a6578;
+    --vurgu: #3b3f73; --vurgu-koyu: #2c2f57; --vurgu-acik: #ecedf7;
+    --iyi: #1d7246; --iyi-acik: #e5f3eb; --uyari: #8a5a00; --uyari-acik: #fdf2dc; --hata: #b3261e; --hata-acik: #fbe8e6;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .kap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+  header.ust { background: var(--vurgu); color: #fff; padding: 22px 0 20px; }
+  header.ust h1 { margin: 0 0 4px; font-size: 23px; }
+  header.ust p { margin: 0; opacity: .92; max-width: 800px; }
+  header.ust a.geri { display: inline-block; margin-bottom: 8px; color: #fff; opacity: .85; font-size: 13px; text-decoration: none; }
+  header.ust a.geri:hover, header.ust a.geri:focus-visible { opacity: 1; text-decoration: underline; }
+  .gizlilik { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 12px; background: rgba(255,255,255,.14); font-size: 13px; }
+  main { padding: 6px 16px 30px; }
+  .adim { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+  .adim-baslik { display: flex; align-items: center; gap: 10px; }
+  .adim-baslik h2 { font-size: 17px; margin: 0; }
+  .no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--vurgu); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; }
+  .ipucu { color: var(--soluk); margin: 6px 0 12px; }
+  .soluk { color: var(--soluk); }
+  .kucuk { font-size: 13px; }
+  .birak { position: relative; display: block; border: 2px dashed #b9bdd6; border-radius: 9px; padding: 18px 16px; text-align: center; color: var(--soluk); cursor: pointer; background: #fafafd; transition: background .15s, border-color .15s; }
+  .birak:hover, .birak.ustunde { border-color: var(--vurgu); background: var(--vurgu-acik); color: var(--vurgu); }
+  .birak:focus-within { outline: 3px solid #b3b7e6; outline-offset: 2px; }
+  .birak input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .birak strong { color: var(--vurgu); }
+  .durum { margin: 8px 0 0; font-size: 14px; }
+  .durum:empty { display: none; }
+  .durum.bilgi { color: var(--vurgu); }
+  .durum.iyi { color: var(--iyi); }
+  .durum.uyari { color: var(--uyari); }
+  .durum.hata { color: var(--hata); font-weight: 600; }
+  button { font: inherit; border-radius: 7px; border: 1px solid #c3c7d8; background: #fff; color: var(--yazi); padding: 8px 16px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--vurgu); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #b3b7e6; outline-offset: 1px; }
+  button.ana-dugme { background: var(--vurgu); border-color: var(--vurgu); color: #fff; font-weight: 600; }
+  button.ana-dugme:hover:not(:disabled) { background: var(--vurgu-koyu); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.kaldir { padding: 2px 9px; line-height: 1.4; color: var(--soluk); }
+  button.ufak { padding: 2px 10px; font-size: 13px; }
+  .dugmeler { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label.dugme-gibi { position: relative; display: inline-block; font-size: 15px; border-radius: 7px; border: 1px solid #c3c7d8; background: #fff; padding: 8px 16px; cursor: pointer; }
+  label.dugme-gibi:hover { border-color: var(--vurgu); }
+  label.dugme-gibi:focus-within { outline: 3px solid #b3b7e6; outline-offset: 1px; }
+  label.dugme-gibi input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+  input[type=text], select, textarea { font: inherit; padding: 7px 9px; border: 1px solid #c3c7d8; border-radius: 7px; background: #fff; color: var(--yazi); width: 100%; }
+  textarea { resize: vertical; }
+  .not { margin: 8px 0 0; padding: 7px 10px; border-radius: 7px; background: var(--uyari-acik); color: #5d4200; font-size: 13.5px; }
+  .tamam { margin: 10px 0 0; padding: 7px 10px; border-radius: 7px; background: var(--iyi-acik); color: var(--iyi); font-size: 13.5px; }
+  .bilgi-kutu { margin: 10px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--vurgu-acik); color: #2c2f57; font-size: 13.5px; }
+  .onay { display: inline-flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 14px; cursor: pointer; }
+  .onay input { margin-top: 3px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 4px 6px 4px 0; vertical-align: top; }
+  th { color: var(--soluk); font-weight: 600; white-space: nowrap; }
+  td:last-child { width: 40px; }
+  .tablo-kap { overflow-x: auto; margin-top: 6px; }
+  .alanlar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin-top: 8px; }
+  .alan { min-width: 0; }
+  .alan.genis { grid-column: 1 / -1; }
+  .alan > label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 3px; }
+  .alan-ust { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 3px; }
+  .alan-ust label { font-weight: 600; font-size: 14px; }
+  .alan p.kucuk { margin: 3px 0 0; }
+  details.icerik { margin-top: 12px; }
+  details.icerik > summary { cursor: pointer; font-weight: 600; color: var(--vurgu); }
+  .cipler { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .gun { font-size: 13px; padding: 2px 10px; border-radius: 12px; }
+  .gun.var { background: var(--iyi-acik); color: var(--iyi); }
+  .gun.yok { background: var(--hata-acik); color: var(--hata); }
+  #gunler p { margin: 10px 0 0; }
+  .dosya-satir { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; border: 1px solid var(--cizgi); border-radius: 8px; margin: 6px 0; }
+  .dosya-ad { font-weight: 600; word-break: break-word; }
+  .dosya-satir .kaldir { margin-left: auto; }
+  details.kart { border: 1px solid var(--cizgi); border-radius: 9px; margin: 8px 0; background: #fff; }
+  details.kart.dikkat { border-color: #f0d79c; }
+  details.kart.disarida { opacity: .55; }
+  details.kart > summary { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; list-style: none; }
+  details.kart > summary::-webkit-details-marker { display: none; }
+  details.kart > summary::after { content: "▸"; margin-left: 4px; color: var(--soluk); }
+  details.kart[open] > summary::after { content: "▾"; }
+  details.kart[open] > summary { border-bottom: 1px solid var(--cizgi); }
+  details.kart > summary input { width: 17px; height: 17px; flex: none; }
+  .kart-baslik { font-weight: 600; word-break: break-word; }
+  .kart-rozetler { margin-left: auto; display: flex; flex-wrap: wrap; gap: 5px; }
+  .rozet { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 12px; white-space: nowrap; }
+  .rozet.kontrol { background: var(--uyari-acik); color: var(--uyari); }
+  .rozet.eksik { background: var(--hata-acik); color: var(--hata); }
+  .rozet.ek { background: var(--vurgu-acik); color: var(--vurgu); }
+  .kart-govde { padding: 10px 14px 14px; }
+  ul.uyarilar { margin: 8px 0 0; padding: 0; list-style: none; }
+  ul.uyarilar li { margin: 5px 0; padding: 6px 10px; border-radius: 7px; font-size: 13.5px; background: var(--uyari-acik); color: #5d4200; }
+  .onizleme { margin-top: 12px; padding: 22px 30px; background: #fff; border: 1px solid var(--cizgi); border-radius: 8px; white-space: pre-wrap; tab-size: 6; -moz-tab-size: 6; font: 14px/1.5 "Times New Roman", Times, serif; max-height: 620px; overflow: auto; word-break: break-word; }
+  .onizleme .p { min-height: 1.5em; }
+  .onizleme mark { background: #fff1a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .indir-satiri { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .indir-satiri input { flex: 1 1 260px; max-width: 420px; }
+  code { background: #f0f1f6; padding: 0 4px; border-radius: 4px; font-size: 13px; }
+  footer.alt { color: var(--soluk); font-size: 13px; padding: 0 16px 28px; }
+  @media (max-width: 700px) {
+    .adim { padding: 14px; }
+    .alanlar { grid-template-columns: 1fr; }
+    header.ust h1 { font-size: 20px; }
+    .onizleme { padding: 14px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<header class="ust">
+  <div class="kap">
+    <a class="geri" href="../">← Büro araçları</a>
+    <h1>Mazeret Dilekçesi</h1>
+    <p>Haftalık duruşma listesini yükleyin: açıklamasında "MAZERET" yazan her dosya için UYAP'ta açılan bir mazeret dilekçesi hazırlanır. İmza Pro'dan alınan gün listeleri de yüklenirse tarafların tam unvanı ve sıfatı listeden alınır, o günün listesi dilekçenin yanına konur. Her dosya ayrı klasörde, hepsi tek zip olarak iner.</p>
+    <span class="gizlilik">Listeler bilgisayarınızdan çıkmaz: tüm işlem bu sayfada, tarayıcıda yapılır.</span>
+  </div>
+</header>
+
+<main class="kap">
+  <section class="adim" aria-labelledby="b-ayar">
+    <div class="adim-baslik"><span class="no">1</span><h2 id="b-ayar">Ayarlar</h2></div>
+    <p class="ipucu">Bir kez doldurmanız yeterli; bu tarayıcıda saklanır. Başka bilgisayarda kullanmak için ayarları dışa aktarıp orada içe aktarın.</p>
+    <div class="alanlar">
+      <div class="alan"><label for="vekil">Vekil</label><input type="text" id="vekil" placeholder="ör. Av. Ad SOYAD"><p class="soluk kucuk">Dilekçede VEKİLİ satırına ve imzaya yazılır.</p></div>
+      <div class="alan"><label for="sorumlu">Mazereti hazırlayacak kişi</label><input type="text" id="sorumlu" placeholder="ör. AHMET (boş: tüm mazeretler)"><p class="soluk kucuk">Listede "MAZERET - AD" diye yazılan satırlardan yalnız bu ada yazılanlar alınır. Birden çok ad virgülle ayrılır.</p></div>
+    </div>
+    <div class="alan genis" style="margin-top:12px">
+      <div class="alan-ust"><label>Müvekkiller</label><span class="soluk kucuk">Haftalık listede müvekkil kısa adla yazılıyorsa (ör. "ÖRNEK - Karşı Taraf") tam unvanını buraya ekleyin.</span></div>
+      <div class="tablo-kap">
+        <table>
+          <thead><tr><th>Listedeki kısa ad</th><th>Dilekçedeki tam unvan</th><th>İmza listesinde aranacak ifade</th><th></th></tr></thead>
+          <tbody id="muvekkil-satirlar"></tbody>
+        </table>
+      </div>
+      <div class="dugmeler" style="margin-top:8px"><button type="button" id="muvekkil-ekle">Müvekkil ekle</button></div>
+    </div>
+    <details class="icerik">
+      <summary>Dilekçe metni</summary>
+      <div class="alanlar">
+        <div class="alan genis">
+          <label for="gerekce">Mazeret gerekçesi</label>
+          <textarea id="gerekce" rows="4"></textarea>
+          <p class="soluk kucuk"><code>{TARIH}</code> duruşma tarihi, <code>{SAAT}</code> saat ve eki ("09:35'te"), <code>{DURUSMA}</code> "duruşmasına" ya da "ön inceleme duruşmasına" olarak yazılır.</p>
+        </div>
+        <div class="alan genis"><label for="talep">Talep cümlesi</label><textarea id="talep" rows="2"></textarea></div>
+      </div>
+      <div class="dugmeler" style="margin-top:8px"><button type="button" class="ufak" id="metin-sifirla">Varsayılan metne dön</button></div>
+    </details>
+    <div class="dugmeler" style="margin-top:14px">
+      <button type="button" id="ayar-disa">Ayarları dışa aktar (.json)</button>
+      <label class="dugme-gibi">Ayarları içe aktar<input type="file" id="ayar-ice-girdi" accept=".json,application/json"></label>
+    </div>
+    <p class="durum" id="ayar-durum" role="status"></p>
+    <label class="onay"><input type="checkbox" id="hatirla"><span>Ayarları bu tarayıcıda hatırla. <span class="soluk">Müvekkil unvanları bu bilgisayarda saklanır; ortak bilgisayarda kapatın.</span></span></label>
+  </section>
+
+  <section class="adim" aria-labelledby="b-excel">
+    <div class="adim-baslik"><span class="no">2</span><h2 id="b-excel">Haftalık duruşma listesi</h2></div>
+    <p class="ipucu">Haftanın duruşma listesini (.xlsx) seçin. Sütunlar: birim, dosya no, tarih ve saat, taraf ("MÜVEKKİL - Karşı Taraf") ve açıklama ("MAZERET - AD (not)").</p>
+    <label class="birak" id="excel-birak">
+      <input type="file" id="excel-girdi" accept=".xlsx">
+      <span><strong>Haftalık listeyi seçin</strong> ya da buraya sürükleyin</span>
+    </label>
+    <p class="durum" id="excel-durum" role="status"></p>
+    <div class="alanlar" style="grid-template-columns: minmax(0, 260px)">
+      <div class="alan"><label for="dilekce-tarihi">Dilekçe tarihi</label><input type="text" id="dilekce-tarihi" placeholder="gg/aa/yyyy"></div>
+    </div>
+  </section>
+
+  <section class="adim" aria-labelledby="b-pdf">
+    <div class="adim-baslik"><span class="no">3</span><h2 id="b-pdf">İmza Pro gün listeleri</h2></div>
+    <p class="ipucu">İsteğe bağlı ama önerilir. İmza Pro'da (UYAP Avukat Portal) Duruşma Sorgulama ekranında her mazeret günü için o günün duruşmalarını listeleyip "PDF Olarak Dışa Aktar" ile indirin ve buraya hepsini birlikte bırakın. Listeden tarafların tam unvanı, sıfatı ve ön inceleme olup olmadığı alınır; liste o günün klasörlerine eklenir.</p>
+    <label class="birak" id="pdf-birak">
+      <input type="file" id="pdf-girdi" accept=".pdf" multiple>
+      <span><strong>Gün listelerini (PDF) seçin</strong> ya da buraya sürükleyin</span>
+    </label>
+    <div id="pdf-liste"></div>
+    <div id="gunler"></div>
+    <p class="durum" id="pdf-durum" role="status"></p>
+  </section>
+
+  <section class="adim" aria-labelledby="b-kart">
+    <div class="adim-baslik"><span class="no">4</span><h2 id="b-kart">Dilekçeler</h2></div>
+    <p class="ipucu">Her mazeret bir satır. Açıp bilgileri düzeltebilir, önizlemeyi okuyabilirsiniz. Bulunamayan ya da emin olunamayan yerlere <mark>[KONTROL]</mark> yazılır. Kutusunu kaldırdığınız dilekçe zip'e konmaz.</p>
+    <div id="kartlar"></div>
+  </section>
+
+  <section class="adim" aria-labelledby="b-indir">
+    <div class="adim-baslik"><span class="no">5</span><h2 id="b-indir">İndir</h2></div>
+    <p class="ipucu">Zip içinde her dosya için bir klasör olur: <code>Mazeret Dilekçesi.udf</code> ve o günün <code>Duruşma Listesi.pdf</code> dosyası.</p>
+    <div id="ozet"></div>
+    <div class="indir-satiri">
+      <input type="text" id="zip-adi" aria-label="İndirilecek zip dosyasının adı" value="Mazeretler.zip">
+      <button type="button" id="indir" class="ana-dugme" disabled>Hepsini indir (.zip)</button>
+    </div>
+    <p class="durum" id="indir-durum" role="status"></p>
+  </section>
+</main>
+
+<footer class="kap alt">
+  <p>Araç, listedeki bilgileri dilekçeye taşır; dosyaya özgü durumları (vekalet, çekilme, başka avukatın dosyası) bilemez. Dilekçeleri UYAP'a göndermeden önce okuyun.</p>
+</footer>
+
+<script src="zip.js"></script>
+<script src="udf.js"></script>
+<script src="pdfmetin.js"></script>
+<script src="mazeret.js"></script>
+<script src="arayuz.js"></script>
+</body>
+</html>
