@@ -100,6 +100,44 @@
   esit('Karar: ret', kd.sonuc, 'REDDEDİLDİ');
   esit('Karar okunamazsa alanlar boş kalır', [KH.kararCoz('').esasNo, KH.kararCoz('').sonuc], ['', '']);
 
+  /* Hüküm cümlesi, kısmi karar ve gerekçe (karar listesi için) */
+  const hukumle = function (hukum) { return KH.kararCoz(kararA.replace(/KARAR:\n[\s\S]*$/, 'KARAR:\n' + hukum)); };
+  esit('Karar: sonucun dayandığı hüküm cümlesi (madde numarası ve sondaki virgül olmadan)', [ka.hukum, kb.hukum, ka.gerekce],
+    ['Haciz yapılması talep edilen adresin konut olduğu anlaşıldığından icra müdürlüğünün konut haczi kararının ONAYLANMASINA',
+      'Alacaklı vekilinin talebi üzerine, haciz yapılması talep edilen yerin konut olduğunun dosya kapsamı itibariyle anlaşıldığından, İİK\'nun 79/a maddesi uyarınca İCRA MÜDÜRLÜĞÜ KARARININ ONAYLANMASINA', '']);
+  const kKismi = hukumle('1-Örnek Mahallesi 1. Sokak No:1 adresi yönünden icra müdürlüğü kararının ONAYLANMASINA,\n2-Örnek Mahallesi 2. Sokak No:2 adresi konut olmadığından bu adres yönünden kararın KALDIRILMASINA,\nDair KESİN olarak karar verildi.');
+  esit('Karar: hükümde hem onay hem kaldırma varsa "kısmen onaylandı", iki cümle de alınır', [kKismi.sonuc, kKismi.hukum, kKismi.belirsiz],
+    ['KISMEN ONAYLANDI', 'Örnek Mahallesi 1. Sokak No:1 adresi yönünden icra müdürlüğü kararının ONAYLANMASINA | Örnek Mahallesi 2. Sokak No:2 adresi konut olmadığından bu adres yönünden kararın KALDIRILMASINA', undefined]);
+  esit('Karar: yalnız "talebin kabulüne" onaydır; "kısmen kabulüne" kısmi onaydır', [hukumle('Talebin KABULÜNE,\nDair karar verildi.').sonuc, hukumle('Talebin kabulüne karar verildi.').hukum, hukumle('1-Talebin KISMEN KABULÜNE,\nDair karar verildi.').sonuc],
+    ['ONAYLANDI', 'Talebin kabulüne', 'KISMEN ONAYLANDI']);
+  const kYetki = hukumle('1-Mahkememizin YETKİSİZLİĞİNE,\n2-Talebin bu nedenle usulden REDDİNE,\nDair karar verildi.');
+  esit('Karar: yetkisizlik ve görevsizlik ayrı sonuçtur', [kYetki.sonuc, kYetki.hukum, hukumle('Mahkememizin GÖREVSİZLİĞİNE karar verildi.').sonuc, hukumle('Talep hakkında KARAR VERİLMESİNE YER OLMADIĞINA,').sonuc],
+    ['YETKİSİZLİK', 'Mahkememizin YETKİSİZLİĞİNE', 'GÖREVSİZLİK', 'KARAR VERİLMESİNE YER OLMADIĞINA']);
+  /* Başlıksız karar: gerekçe ile hüküm iç içe, kanun metni tırnaksız aktarılmış */
+  const basliksizKarar = function (hukum) {
+    return 'ESAS NO\t: 2030/77 D.İş\nKARAR NO\t: 2030/91\nKARAR TARİHİ\t: 14/01/2030\n\tGEREĞİ DÜŞÜNÜLDÜ:\n\tİİK 79/a maddesine göre konut olduğunun anlaşılması halinde kararın onaylanmasına, konut olmadığının anlaşılması halinde kaldırılmasına karar verilir.\n\t' + hukum + '\n\tKESİN olarak karar verildi.\n';
+  };
+  const kbKaldir = KH.kararCoz(basliksizKarar('Adresin işyeri olduğu anlaşıldığından konutta haciz kararının KALDIRILMASINA,'));
+  const kbOnay = KH.kararCoz(basliksizKarar('Adresin konut olduğu anlaşıldığından kararın ONAYLANMASINA,'));
+  const kbKucuk = KH.kararCoz(basliksizKarar('Adresin konut olduğu anlaşıldığından icra müdürlüğü kararının onaylanmasına,'));
+  esit('Başlıksız karar: gerekçedeki küçük harfli kanun aktarması büyük harfli hükmü bozmaz', [kbKaldir.sonuc, kbKaldir.belirsiz, kbKaldir.konutDegil, kbOnay.sonuc, kbOnay.belirsiz], ['KALDIRILDI', undefined, true, 'ONAYLANDI', undefined]);
+  esit('Başlıksız karar: hüküm de küçük harfliyse son ifade esas alınır ve elle bakılması istenir', [kbKucuk.sonuc, kbKucuk.belirsiz, kbKucuk.hukum], ['ONAYLANDI', true, 'Adresin konut olduğu anlaşıldığından icra müdürlüğü kararının onaylanmasına']);
+  const kTirnak = KH.kararCoz(basliksizKarar('Adresin konut olduğu anlaşıldığından icra müdürlüğü kararının onaylanmasına,').replace('konut olduğunun anlaşılması halinde kararın onaylanmasına, konut olmadığının anlaşılması halinde kaldırılmasına karar verilir.', '"konut olduğunun anlaşılması halinde kararın onaylanmasına, konut olmadığının anlaşılması halinde kaldırılmasına karar verilir."'));
+  esit('Başlıksız karar: tırnak içindeki kanun metni sonuç aranırken yok sayılır', [kTirnak.sonuc, kTirnak.belirsiz], ['ONAYLANDI', undefined]);
+  /* Gerekçe: kanun aktarması atılır, somut olay değerlendirmesi kalır; kimlik numarası gizlenir */
+  const kcGerekce = KH.kararCoz(kararA.replace('hükmü eklenmiştir.\n', 'hükmü eklenmiştir. Somut olayda 12345678901 kimlik numaralı borçlunun adreste oturduğu belgelenmemiştir.\n').replace(/KARAR:\n[\s\S]*$/, 'KARAR:\n1-Borçlunun adreste oturduğu belgelenmediğinden konutta haciz kararının KALDIRILMASINA,\nDair KESİN olarak karar verildi.'));
+  esit('Karar: onaylanmayan kararda gerekçenin sonu ayrılır, kimlik numarası gizlenir, kanun metni alınmaz', [kcGerekce.sonuc, kcGerekce.gerekce, kcGerekce.konutDegil, kc.konutDegil],
+    ['KALDIRILDI', 'İİK\'nın 79/a maddesine göre hükmü eklenmiştir. Somut olayda *********** kimlik numaralı borçlunun adreste oturduğu belgelenmemiştir.', false, true]);
+  const uzunGerekce = KH.kararCoz(kararA.replace('hükmü eklenmiştir.\n', 'hükmü eklenmiştir. ' + new Array(30).join('Dosya kapsamı incelenmiştir. ') + 'Adresin işyeri olduğu anlaşılmıştır.\n').replace(/KARAR:\n[\s\S]*$/, 'KARAR:\n1-Talebin REDDİNE,'));
+  esit('Karar: uzun gerekçenin yalnız sonu alınır, cümle başından başlar', [uzunGerekce.gerekce.length <= 351, /^…Dosya kapsamı incelenmiştir\./.test(uzunGerekce.gerekce), /Adresin işyeri olduğu anlaşılmıştır\.$/.test(uzunGerekce.gerekce)], [true, true, true]);
+  esit('Özet notu: kaldırma sebebi yalnız karardan anlaşılıyorsa "konut sayılmamış" yazılır', [
+    KH.ozetle(KH.surec([E.talep, E.yazi, E.tevzi, E.karar]), { kararlar: [{ evrak: E.karar, coz: kc }] }).notlar,
+    KH.ozetle(KH.surec([E.talep, E.yazi, E.tevzi, E.karar]), { kararlar: [{ evrak: E.karar, coz: kcGerekce }] }).notlar,
+    KH.ozetle(KH.surec([E.talep, E.yazi, E.tevzi, E.karar]), { kararlar: [{ evrak: E.karar, coz: kKismi }] }).notlar,
+    KH.ozetle(KH.surec([E.talep, E.yazi, E.tevzi, E.karar]), { kararlar: [{ evrak: E.karar, coz: kbKucuk }] }).notlar.length],
+  [['Mahkeme konutta haciz kararını kaldırmış (2030/77): adres konut sayılmamış'], ['Mahkeme konutta haciz kararını kaldırmış (2030/77); sebebi için hükme ve gerekçeye bakın'],
+    ['Mahkeme kararı kısmen onaylamış (2030/77); neyin onaylandığına hükümden bakın'], 1]);
+
   /* ---------- Tevzi formu ve talimat yazısı ---------- */
   const tevziXml = '<?xml version="1.0"?><template><content><![CDATA[TEVZİ FORMU (acilisTuru)\nTEVZİ EDİLEN MAHKEME\t:ilIlceMahkemeAdi\nESAS NO\t:kayitNo\nTEVZİ NO\t: tevziNo\nDAVA TÜRÜ\t:davaTuru\nAÇILIŞ TARİHİ \t: acilisTarihi\n]]></content>'
     + '<data><acilisTuru>Hukuk Değişik İş Dosyası</acilisTuru><ilIlceMahkemeAdi>Örnek 3. İcra Hukuk Mahkemesi</ilIlceMahkemeAdi><kayitNo>2030/77</kayitNo><icraMudurlugu>Örnek 1. İcra Dairesi</icraMudurlugu>'
@@ -116,7 +154,8 @@
 
   /* ---------- Özet ve Excel satırı ---------- */
   const oz = KH.ozetle(tam, { kararlar: [{ evrak: E.karar, coz: ka }] });
-  esit('Özet: değişik iş dosyası (mahkeme evrak listesinden, numaralar karardan)', oz.disler, [{ mahkeme: 'Örnek 3. İcra Hukuk Mahkemesi', esasNo: '2030/77', kararNo: '2030/91', kararTarihi: '14.01.2030', sonuc: 'ONAYLANDI', evrakTarihi: '14.01.2030' }]);
+  esit('Özet: değişik iş dosyası (mahkeme evrak listesinden, numaralar ve hüküm cümlesi karardan)', oz.disler, [{ mahkeme: 'Örnek 3. İcra Hukuk Mahkemesi', esasNo: '2030/77', kararNo: '2030/91', kararTarihi: '14.01.2030', sonuc: 'ONAYLANDI', evrakTarihi: '14.01.2030',
+    hukum: 'Haciz yapılması talep edilen adresin konut olduğu anlaşıldığından icra müdürlüğünün konut haczi kararının ONAYLANMASINA' }]);
   esit('Karardaki icra dosya no ana dosyadan farklıysa notta görünür', [/ana dosyadan farklı/.test(KH.ozetle(tam, { kararlar: [{ evrak: E.karar, coz: ka }], anaNo: '2030/9999' }).notlar.join(' ')), KH.ozetle(tam, { kararlar: [{ evrak: E.karar, coz: ka }], anaNo: '2030/1234' }).notlar], [true, []]);
   const k0 = { daire: 'Örnek 1. İcra Dairesi', no: '2030/1234' };
   const st = KH.satir(k0, { ozet: oz, dosyaDurum: 'Açık' });
@@ -127,6 +166,40 @@
   esit('3. adım: değişik iş dosyası tevzi formundan, karar bekleniyor', [oz3.adim, oz3.disler[0].mahkeme, oz3.disler[0].esasNo, oz3.disler[0].sonuc], [3, 'Örnek 3. İcra Hukuk Mahkemesi', '2030/77', 'KARAR BEKLENİYOR']);
   const ozOkunmadi = KH.ozetle(tam, { kararlar: [{ evrak: E.karar, coz: null, okunamadi: true }] });
   esit('Karar okunamazsa mahkeme ve esas no evrak listesinden', [ozOkunmadi.disler[0].mahkeme, ozOkunmadi.disler[0].esasNo, /okunamadı/.test(ozOkunmadi.notlar.join(' '))], ['Örnek 3. İcra Hukuk Mahkemesi', '2030/77', true]);
+
+  /* ---------- Karar listesi (sade Excel) ---------- */
+  const kSatir = function (s) { return KH.kararSatirlari(k0, s); };
+  const ksOnay = kSatir({ ozet: oz, dosyaDurum: 'Açık' });
+  esit('Karar listesi: sütun sayısı başlıklarla aynı (kararlı, sorgulanmamış, bulunamamış)', [ksOnay[0].length, kSatir(null)[0].length, kSatir({ durum: 'Dosya bulunamadı', mesaj: 'x', notlar: [] })[0].length], [KH.KARAR_BASLIKLAR.length, KH.KARAR_BASLIKLAR.length, KH.KARAR_BASLIKLAR.length]);
+  esit('Karar listesi: onaylanan karar tek satır, güncel süreç', [ksOnay.length, ksOnay[0].slice(3, 10), ksOnay[0][11]],
+    [1, ['Örnek 3. İcra Hukuk Mahkemesi', '2030/77 D.İş', '2030/91', '14.01.2030', 'ONAYLANDI', 'Güncel', 'Haciz yapılması talep edilen adresin konut olduğu anlaşıldığından icra müdürlüğünün konut haczi kararının ONAYLANMASINA'], '']);
+  esit('Karar listesi: sorgulanmamış ve bulunamamış dosya', [kSatir(null)[0].slice(7, 9), kSatir({ durum: 'Dosya bulunamadı', mesaj: 'x', notlar: [] })[0].slice(7), kSatir({ durum: 'Atlandı', mesaj: 'İcra dairesi UYAP listesinde bulunamadı', notlar: [] })[0][7]],
+    [['SORGULANMADI', ''], ['DOSYA BULUNAMADI', '', '', '', 'x'], 'ATLANDI']);
+  const ks2 = kSatir({ ozet: KH.ozetle(KH.surec(zincir.slice(0, 4)), {}), dosyaDurum: 'Açık' });
+  esit('Karar listesi: karar aşamasına gelmemiş dosya "karar yok" ve aşamasıyla', [ks2.length, ks2[0][7], ks2[0][8], ks2[0][11]], [1, 'KARAR YOK', 'Güncel', '2 - İcra mahkemesine yazı yazıldı: Tevzi bürosunun dosyayı icra hukuk mahkemesine tevzi etmesi bekleniyor']);
+  const ks3 = kSatir({ ozet: oz3 });
+  esit('Karar listesi: tevzi edilmiş dosya "karar bekleniyor", D.İş numarasıyla', [ks3.length, ks3[0].slice(3, 9)], [1, ['Örnek 3. İcra Hukuk Mahkemesi', '2030/77 D.İş', '', '', 'KARAR BEKLENİYOR', 'Güncel']]);
+  /* İki tur: önceki turda kaldırılmış, yeni adres için yeniden yazılmış ve onaylanmış */
+  const karar2 = { tur: 'Değişik İş Kararı', tarih: '10/03/2030', gonderen: 'Örnek 5. İcra Hukuk Mahkemesi', gonderenDosyaNo: '2030/400' };
+  const ikiTur = KH.surec([E.talep, E.yazi, E.tevzi, E.karar, yeniTalep, yeniYazi, karar2]);
+  const ksIki = kSatir({ ozet: KH.ozetle(ikiTur, { kararlar: [{ evrak: karar2, coz: Object.assign({}, ka, { esasNo: '2030/400', kararNo: '2030/410', kararTarihi: '10.03.2030' }) }, { evrak: E.karar, coz: kc }] }), dosyaDurum: 'Kapalı' });
+  esit('Karar listesi: iki turda karar başına satır, güncel ve önceki ayrılır, dosya notu ilk satırda', [ksIki.map(function (r) { return r[4] + ' ' + r[7] + ' ' + r[8]; }), /Dosya durumu: Kapalı/.test(ksIki[0][11]), ksIki[1][11]],
+    [['2030/400 D.İş ONAYLANDI Güncel', '2030/77 D.İş KALDIRILDI Önceki'], true, '']);
+  /* Yeni tur başlamış, kararı henüz yok: önceki karar "önceki" kalır, dosya "karar yok" satırıyla başlar */
+  const ksYeni = kSatir({ ozet: KH.ozetle(ikinci, { kararlar: [{ evrak: E.karar, coz: ka }] }) });
+  esit('Karar listesi: yeni turun kararı yoksa önceki karar güncel sayılmaz', ksYeni.map(function (r) { return r[7] + ' ' + r[8]; }), ['KARAR YOK Güncel', 'ONAYLANDI Önceki']);
+  esit('Karar listesi: sonucu okunamayan karar ve eski sürümün kaydı (hüküm alanı yok)', [kSatir({ ozet: ozOkunmadi })[0].slice(7, 10), kSatir({ ozet: { adim: 4, adimAdi: 'x', siradaki: 'y', notlar: [], tarihler: ['', '', '', '14.01.2030', '', '', ''], disler: [{ mahkeme: 'M', esasNo: '2030/1', kararNo: '2030/2', kararTarihi: '14.01.2030', sonuc: 'KALDIRILDI', evrakTarihi: '14.01.2030' }] } })[0].slice(7, 11)],
+    [['SONUÇ OKUNAMADI', 'Güncel', ''], ['KALDIRILDI', 'Güncel', '', '']]);
+  const kListe = [{ daire: 'D', no: '2030/1', anahtar: 'a' }, { daire: 'D', no: '2030/2', anahtar: 'b' }, { daire: 'D', no: '2030/3', anahtar: 'c' }, { daire: 'D', no: '2030/1', anahtar: 'a' }, { daire: 'D', no: '2030/4', anahtar: 'd' }, { daire: 'D', no: '2030/5', anahtar: 'e' }];
+  const kSonuc = { a: { ozet: oz }, b: { ozet: KH.ozetle(ikiTur, { kararlar: [{ evrak: karar2, coz: kc }, { evrak: E.karar, coz: ka }] }) }, c: { ozet: oz3 }, e: { ozet: KH.ozetle(ikinci, { kararlar: [{ evrak: E.karar, coz: ka }] }) } };
+  const sayim = KH.kararSayim(kListe, kSonuc);
+  esit('Karar sayımı: dosya başına güncel turun sonucu; yinelenen dosya bir kez, önceki turun onayı sayılmaz', [sayim, KH.kararSayimMetni(sayim)],
+    [[['ONAYLANDI', 1], ['KALDIRILDI', 1], ['KARAR BEKLENİYOR', 1], ['KARAR YOK', 1], ['SORGULANMADI', 1]], 'ONAYLANDI 1 · KALDIRILDI 1 · KARAR BEKLENİYOR 1 · KARAR YOK 1 · SORGULANMADI 1']);
+  const kKitap = new Uint8Array(await (await KH.kararExcel(kListe, kSonuc)).arrayBuffer());
+  const kS1 = await KH.excelHucreler(kKitap), kS2 = await KH.excelHucreler(kKitap, 2);
+  esit('Karar Excel\'i: karar başına satır (yinelenen dosya bir kez), başlıklar ve hüküm sütunu', [Object.keys(kS1).length, kS1[1].H, kS1[1].J, kS1[2].B, kS1[2].H, kS1[2].I, /ONAYLANMASINA$/.test(kS1[2].J), kS1[3].H, kS1[4].H + ' ' + kS1[4].I],
+    [8, 'Karar Sonucu', 'Hüküm (karardan)', '2030/1', 'ONAYLANDI', 'Güncel', true, 'KALDIRILDI', 'ONAYLANDI Önceki']);
+  esit('Karar Excel\'i: özet sayfası sonuç başına dosya sayısını sayı olarak verir', [kS2[1].A, kS2[2].A, kS2[2].B, kS2[7].A, kS2[7].B], ['Karar Sonucu (güncel tur)', 'ONAYLANDI', 1, 'TOPLAM', 5]);
 
   /* ---------- İcra dairesi adı ---------- */
   const liste = ['Örnek Anadolu 1. Banka Alacakları İcra Dairesi', 'Örnek Anadolu 2. Banka Alacakları İcra Dairesi', 'Örnek Anadolu 2. İcra Dairesi'].map(function (a) { return { ad: a, duz: KH.icraDuz(a) }; });
@@ -199,6 +272,11 @@
   const s1 = await KH.dosyaSorgula(t1.bag, k0);
   esit('Uçtan uca (tam süreç): aşama, D.İş, talimat', [s1.ozet.adim, s1.ozet.disler[0].esasNo, s1.ozet.disler[0].kararNo, s1.ozet.disler[0].sonuc, s1.ozet.talimatlar[0].dosyaNo, s1.ozet.notlar], [7, '2030/77', '2030/91', 'ONAYLANDI', '2030/321', []]);
   esit('Uçtan uca: yalnız karar okunur (arama, liste ve tek evrak)', t1.gunluk.filter(function (u) { return /view_document/.test(u); }).length, 1);
+  esit('Uçtan uca: karar listesi satırı sorgu sonucundan çıkar (ek istek gitmez)', [KH.kararSatirlari(k0, s1)[0].slice(4, 9), /ONAYLANMASINA$/.test(KH.kararSatirlari(k0, s1)[0][9]), t1.gunluk.length], [['2030/77 D.İş', '2030/91', '14.01.2030', 'ONAYLANDI', 'Güncel'], true, 4]);
+  belgeler.kKismi = await udf(kararA.replace(/KARAR:\n[\s\S]*$/, 'KARAR:\n1-Birinci adres yönünden kararın ONAYLANMASINA,\n2-İkinci adres yönünden kararın KALDIRILMASINA,\nDair KESİN olarak karar verildi.'));
+  const sK = await KH.dosyaSorgula(taklit(tumListe.slice(0, 4).concat([uyapEvrak(E.karar, 'kKismi')])).bag, k0);
+  esit('Uçtan uca: kısmen onaylanan karar aşama Excel\'inde ve karar listesinde aynı sonuçla görünür', [sK.ozet.adim, KH.satir(k0, sK)[9], KH.kararSatirlari(k0, sK)[0][7], KH.kararSatirlari(k0, sK)[0][9], sK.ozet.notlar],
+    [4, 'KISMEN ONAYLANDI', 'KISMEN ONAYLANDI', 'Birinci adres yönünden kararın ONAYLANMASINA | İkinci adres yönünden kararın KALDIRILMASINA', ['Mahkeme kararı kısmen onaylamış (2030/77); neyin onaylandığına hükümden bakın']]);
 
   belgeler.t9 = await udf('TEVZİ FORMU', '<data><ilIlceMahkemeAdi>Örnek 9. İcra Hukuk Mahkemesi</ilIlceMahkemeAdi><kayitNo>2030/900</kayitNo><davaTuru>İcra Müdürünün Konutta Haciz Kararının Onaylanması (İİK M.79/a)</davaTuru></data>');
   belgeler.t8 = await udf('TEVZİ FORMU', '<data><ilIlceMahkemeAdi>Örnek 2. Asliye Ticaret Mahkemesi</ilIlceMahkemeAdi><kayitNo>2030/400</kayitNo><davaTuru>İtirazın İptali</davaTuru></data>');
