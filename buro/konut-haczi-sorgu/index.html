@@ -58,7 +58,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>İmza Pro'ya (imza.co) her zamanki gibi girin; UYAP Avukat ana sayfası açılsın.</li>
 <li>Yer imleri çubuğundaki <strong>Konut Haczi Sorgu</strong>'ya tıklayın. Sol altta panel açılır.</li>
 <li>Konut haczi talebi gönderilen dosyaların Excel'ini seçin. Başlık satırı gerekmez: bot dosya numarası sütununu ("2026/12345" biçimli hücreler) ve icra dairesi sütununu içerikten bulur. Excel'de daire sütunu yoksa panelde daire adını yazacağınız bir kutu açılır.</li>
-<li>Başlangıç sırasını ve kaç dosya sorgulanacağını seçip <strong>Başlat</strong>'a basın. Dosya başına üç dört istek gider; her dosya yaklaşık 10–20 saniye sürer.</li>
+<li>Başlangıç sırasını ve kaç dosya sorgulanacağını seçip <strong>Başlat</strong>'a basın. Dosya başına üç dört istek gider; her dosya yaklaşık 10–20 saniye sürer. Yalnız kararın sonucu gerekiyorsa önce <strong>Yalnız değişik iş kararını sorgula</strong> kutusunu işaretleyin: UYAP'a daha az istek gider (aşağıda anlatılıyor).</li>
 <li>Bitince (ya da arada) <strong>Excel'i indir</strong>. İnen dosya yeni bir Excel'dir: listenizdeki her dosya bir satır, sorgulanmayanlar "Sorgulanmadı" notuyla.</li>
 <li>Yalnız "haciz kararı onaylanmış mı" sorusunun cevabı gerekiyorsa <strong>Karar listesini indir</strong>. Aynı sorgunun sonuçlarından sade bir Excel üretir; yeniden sorgu yapmaz.</li>
 </ol>
@@ -165,9 +165,10 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>KALDIRILDI</td><td>Mahkeme konutta haciz kararını kaldırmış. Sebep karardan anlaşılıyorsa notta "adres konut sayılmamış" yazar; anlaşılmıyorsa hüküm ve gerekçe sütunlarına bakın.</td></tr>
 <tr><td>REDDEDİLDİ</td><td>Mahkeme talebi reddetmiş.</td></tr>
 <tr><td>YETKİSİZLİK, GÖREVSİZLİK</td><td>Mahkeme dosyayı başka mahkemeye göndermiş; karar oradan çıkacaktır.</td></tr>
-<tr><td>KARAR BEKLENİYOR</td><td>Dosya mahkemeye tevzi edilmiş, karar henüz icra dosyasına gelmemiş. Mahkeme ve esas numarası tevzi formundan yazılır.</td></tr>
+<tr><td>KARAR BEKLENİYOR</td><td>Dosya mahkemeye tevzi edilmiş, karar henüz icra dosyasına gelmemiş. Mahkeme ve esas numarası tevzi formundan yazılır; yalnız karar sorgusunda tevzi formu açılmadığı için bu iki sütun boş kalır.</td></tr>
 <tr><td>KARAR YOK</td><td>Süreç karar aşamasına gelmemiş (0–2. aşama) ya da talimat karar alınmadan doğrudan yazılmış. Not sütununda aşama ve sıradaki iş yazar.</td></tr>
 <tr><td>SONUÇ OKUNAMADI</td><td>Karar dosyada var ama metni açılamadı ya da hükmü tanınan kalıplara uymuyor.</td></tr>
+<tr><td>OKUNMADI</td><td>Yalnız karar sorgusunda bilerek açılmayan, önceki bir tura ait karar. Mahkemesi ve esas numarası evrak listesinden yazılır; sonucu gerekiyorsa dosyayı tam sorguyla yeniden sorgulayın.</td></tr>
 </table>
 </div>
 <ul>
@@ -176,6 +177,30 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li><strong>Gerekçe</strong> sütunu yalnız onaylanmayan kararlarda dolar: gerekçenin son cümleleri, kanun metni aktarmaları atılarak.</li>
 <li>İkinci sayfa <strong>Özet</strong>'tir: güncel turun sonucuna göre dosya sayıları. Listede iki kez geçen dosya bir kez sayılır.</li>
 <li>1.3.0 sürümünden önce sorgulanmış dosyalarda hüküm ve gerekçe sütunları boş kalır, kısmi kararlar "KALDIRILDI" görünür. Bu dosyaları "Kayıtlı sonucu olanları yeniden sorgulama" kutusunun işaretini kaldırıp yeniden sorgulayın.</li>
+</ul>
+</section>
+
+<section>
+<h2>Yalnız değişik iş kararını sorgulamak (daha az istek)</h2>
+<p>Yalnız "haciz kararı onaylanmış mı" sorusuna bakıyorsanız panelde <strong>Yalnız değişik iş kararını sorgula</strong> kutusunu işaretleyip <strong>Başlat</strong>'a basın. Bot dosyada kararın sonucunu bulmak için gerekenden fazlasını istemez. Seçim bu tarayıcıda hatırlanır.</p>
+<div class="tablo">
+<table>
+<tr><th>İstek</th><th>Tam sorgu</th><th>Yalnız karar</th></tr>
+<tr><td>Dosya arama (açıkta yoksa kapalıda bir kez daha)</td><td>Var</td><td>Var</td></tr>
+<tr><td>Evrak listesi</td><td>Var</td><td>Var</td></tr>
+<tr><td>Güncel turun değişik iş kararı</td><td>Okunur</td><td>Okunur</td></tr>
+<tr><td>Önceki turların kararları</td><td>Okunur (en çok üç karar)</td><td>Açılmaz; satırda "OKUNMADI" yazar</td></tr>
+<tr><td>Karar bekleyen dosyada tevzi formu</td><td>Okunur (mahkeme ve esas no için)</td><td>Açılmaz</td></tr>
+<tr><td>Talimat yazısı (6. aşamada, yazılan yer için)</td><td>Okunur</td><td>Açılmaz</td></tr>
+</table>
+</div>
+<ul>
+<li>Kararı gelmiş bir dosyada üç istek gider (arama, evrak listesi, karar); kararı henüz gelmemiş dosyada iki. Bundan azı olmaz: kararın gelip gelmediği ancak evrak listesinden anlaşılır.</li>
+<li>Aşama, tarihler ve talimat dosya numarası evrak listesinden çıktığı için bu sorguda da dolar. Boş kalanlar: "Talimat Yazılan Yer" ile karar bekleyen dosyada mahkeme ve esas numarası. Aşama Excel'inin not sütununda "Yalnız karar sorgulandı" yazar.</li>
+<li>Son karardan sonra dosyaya yeni bir tevzi formu gelmişse bu sorguda da okunur: yeni bir konut haczi turu başlamışsa güncel karar eskisi değildir.</li>
+<li><strong>…ama kararı henüz gelmemiş olanları yeniden sorgula</strong> kutusu sonraki günlerde işe yarar: kararı gelmiş dosyalara dokunmadan yalnız "KARAR BEKLENİYOR" ve "KARAR YOK" görünenleri yeniden sorgular. Listenin tamamını her seferinde baştan sorgulamak gerekmez.</li>
+<li>Yalnız karar sorgusuyla kaydedilen dosyayı sonradan kutuyu kaldırıp sorgularsanız bot onu tam sorguyla yeniler; tam sorguyla kaydedilmiş dosya ise yalnız karar sorgusunda yeniden sorgulanmaz.</li>
+<li>"Talimatı isimle ara" ve "Banka cevaplarını sorgula" ayrı düğmelerdir ve en çok isteği onlar gönderir; basmadıkça çalışmazlar.</li>
 </ul>
 </section>
 
@@ -204,7 +229,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.3.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.4.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

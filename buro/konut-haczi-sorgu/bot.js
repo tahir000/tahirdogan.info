@@ -7,6 +7,8 @@
  * ve talimat dairesinde açılan talimat dosyasının numarasını bulur; sonucu yeni bir Excel olarak verir.
  * "Karar listesini indir" aynı sonuçlardan yalnız değişik iş kararlarını döker: karar başına bir satır, sonuç
  * (onaylandı, kısmen onaylandı, kaldırıldı, reddedildi, bekleniyor), hüküm cümlesi ve özet sayfası.
+ * "Yalnız değişik iş kararını sorgula" kutusu UYAP'a giden isteği azaltır: dosya başına arama, evrak listesi ve
+ * yalnız güncel turun kararı; tevzi formu, talimat yazısı ve önceki kararlar açılmaz.
  *
  * Yalnız sorgular: talep göndermez, ücretli sorgu yapmaz, giriş yapmaz. Veriyi dışarı göndermez;
  * Excel tarayıcıda okunur ve yazılır.
@@ -38,7 +40,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.3.0';
+  const SURUM = '1.4.0';
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -347,6 +349,8 @@
       /* Karar listesi için: sonucun dayandığı hüküm cümlesi ve onaylanmayan kararda gerekçenin sonu */
       if (c.hukum) d.hukum = c.hukum;
       if (c.gerekce) d.gerekce = c.gerekce;
+      /* Yalnız karar sorgusunda bilerek açılmayan önceki tur kararı */
+      if (k.okunmadi) { d.sonuc = 'OKUNMADI'; return d; }
       if (k.okunamadi) o.notlar.push('Değişik iş kararı okunamadı (' + d.evrakTarihi + '); mahkeme ve esas no evrak listesinden alındı');
       else if (!c.sonuc) o.notlar.push('Değişik iş kararının sonucu okunamadı (' + d.esasNo + '); elle bakın');
       if (c.esasNo && e.gonderenDosyaNo && (dosyaNo(e.gonderenDosyaNo) || {}).no !== c.esasNo) o.notlar.push('Karardaki esas no (' + c.esasNo + ') evrak listesindekinden (' + e.gonderenDosyaNo + ') farklı');
@@ -410,7 +414,8 @@
       cok(o.disler, function (d) { return d.kararNo; }), cok(o.disler, function (d) { return d.kararTarihi; }), cok(o.disler, function (d) { return d.sonuc; }),
       cok(talimatlar, function (t) { return t.daire; }), cok(talimatlar, function (t) { return t.dosyaNo; }), o.talimatYeri],
       tarihler, [im ? im.durum + (im.notlar && im.notlar.length ? ' (' + im.notlar.join('; ') + ')' : '') : '', KH.digerMetni(im), banka,
-        o.notlar.concat(s.dosyaDurum && !/^AÇIK$/.test(buyuk(s.dosyaDurum)) ? ['Dosya durumu: ' + s.dosyaDurum] : []).join('; ')]);
+        o.notlar.concat(s.dosyaDurum && !/^AÇIK$/.test(buyuk(s.dosyaDurum)) ? ['Dosya durumu: ' + s.dosyaDurum] : [])
+          .concat(s.yalnizKarar ? ['Yalnız karar sorgulandı: tevzi formu, talimat yazısı ve önceki kararlar okunmadı'] : []).join('; ')]);
   };
 
   /* ---------- Karar listesi (sade Excel) ---------- */
@@ -435,7 +440,8 @@
       const guncel = (d.sonuc === 'KARAR BEKLENİYOR' && !d.evrakTarihi) || (!!d.evrakTarihi && d.evrakTarihi === guncelTarih);
       return bas.concat([d.mahkeme || '', d.esasNo ? d.esasNo + ' D.İş' : '', d.kararNo || '', d.kararTarihi || '', d.sonuc || 'SONUÇ OKUNAMADI', guncel ? 'Güncel' : 'Önceki', d.hukum || '', d.gerekce || '', '']);
     });
-    if (!l.some(function (r) { return r[8] === 'Güncel'; })) l.unshift(tek('KARAR YOK', 'Güncel', o.adim + ' - ' + o.adimAdi + ': ' + o.siradaki));
+    /* Güncel turun kararı yok: tevzi edilmişse (3. adım) karar bekleniyor, değilse süreç karar aşamasına gelmemiş */
+    if (!l.some(function (r) { return r[8] === 'Güncel'; })) l.unshift(tek(o.adim === 3 ? 'KARAR BEKLENİYOR' : 'KARAR YOK', 'Güncel', o.adim + ' - ' + o.adimAdi + ': ' + o.siradaki));
     /* Dosyaya ait notlar ilk satıra yazılır */
     l[0][11] = [l[0][11]].concat(notlar).filter(Boolean).join('; ');
     return l;
@@ -455,6 +461,30 @@
     return Object.keys(say).sort(function (a, b) { return yer(a) - yer(b) || (a < b ? -1 : 1); }).map(function (a) { return [a, say[a]]; });
   };
   KH.kararSayimMetni = function (sayim) { return sayim.map(function (x) { return x[0] + ' ' + x[1]; }).join(' · '); };
+
+  /*
+   * Güncel turun kararı henüz gelmemiş mi (yeniden sorgulanmaya değer mi). Talimatı mahkeme aşaması olmadan doğrudan
+   * yazılmış dosyada karar beklenmez; bulunamayan, atlanan ve kararı okunamayan dosyalar da bekleyen sayılmaz.
+   */
+  KH.kararBekliyor = function (s) {
+    if (!s || !s.ozet) return false;
+    const o = s.ozet;
+    if (o.adim >= 6 && !(o.tarihler || [])[1]) return false;
+    const st = KH.kararSatirlari({ daire: '', no: '' }, s);
+    const g = (st.find(function (r) { return r[8] === 'Güncel'; }) || st[0])[7];
+    return g === 'KARAR YOK' || g === 'KARAR BEKLENİYOR';
+  };
+  /*
+   * Dosya bu çalıştırmada sorgulanmalı mı. ayar: { atla: kayıtlı sonucu olanları yeniden sorgulama,
+   * yalnizKarar: yalnız karar sorgusu, bekleyen: kararı henüz gelmemiş olanları yine de yeniden sorgula }.
+   * Tam sorgu için yalnız karar sorgusundan kalan kayıt yeterli değildir; tersi yeterlidir.
+   */
+  KH.sorguGerekli = function (s, ayar) {
+    ayar = ayar || {};
+    if (!s || !ayar.atla) return true;
+    if (!ayar.yalnizKarar && s.yalnizKarar) return true;
+    return !!ayar.bekleyen && KH.kararBekliyor(s);
+  };
 
   /* Karar listesi kitabı: "Karar Sonuçları" (karar başına satır) ve "Özet" (sonuç başına dosya sayısı) */
   KH.kararExcel = async function (kayitlar, sonuclar) {
@@ -860,10 +890,19 @@
   };
 
   /* ---------- Tek dosya ---------- */
-  KH.dosyaSorgula = async function (bag, k) {
+  /*
+   * ayar.yalnizKarar: yalnız güncel turun değişik iş kararı okunur (dosya başına arama, evrak listesi ve çoğu dosyada
+   * tek belge). Karar bekleyen dosyanın tevzi formu, talimat yazısı ve önceki turların kararları açılmaz; aşama ve
+   * talimat dosya numarası yine evrak listesinden çıkar. Son karardan sonra gelmiş tevzi formu burada da okunur:
+   * yeni bir tur başlamışsa güncel karar o değildir. Sonuç "yalnizKarar" işaretiyle kaydedilir ki tam sorgu bu
+   * dosyayı yeniden sorgulasın.
+   */
+  KH.dosyaSorgula = async function (bag, k, ayar) {
+    const yalniz = !!(ayar && ayar.yalnizKarar);
     const s = { daire: k.daire, no: k.no, notlar: [], ozet: null, durum: '', mesaj: '' };
     const d = await bag.dosyaBul(k.daire, k.no);
     if (!d) { s.durum = 'Dosya bulunamadı'; s.mesaj = 'Dosya UYAP\'ta bu hesapla görünmüyor (açık ve kapalı dosyalarda arandı)'; return s; }
+    if (yalniz) s.yalnizKarar = true;
     s.dosyaDurum = d.dosyaDurum; s.daire = d.birimAdi;
     const evrakListesi = await bag.evraklar(d);
     let sr = KH.surec(evrakListesi, d.birimAdi);
@@ -885,8 +924,15 @@
     /* Kararlar yeniden eskiye; üçten fazlası yalnız evrak listesindeki bilgiyle yazılır */
     const kararlar = sr.kararlar.slice().reverse();
     for (let i = 0; i < kararlar.length; i++) {
+      /* Yalnız karar sorgusunda güncel turun kararından eski kararlar açılmaz: mahkeme ve esas no evrak listesinden, sonuç "OKUNMADI" */
+      if (yalniz && (!sr.evrak.karar || kararlar[i].gun < sr.evrak.karar.gun)) { okunan.kararlar.push({ evrak: kararlar[i], coz: null, okunmadi: true }); continue; }
       const xml = i < 3 ? await oku(kararlar[i]) : null;
       okunan.kararlar.push({ evrak: kararlar[i], coz: xml ? KH.kararCoz(KH.udfIcerik(xml)) : null, okunamadi: !xml });
+    }
+    if (yalniz) {
+      s.ozet = KH.ozetle(sr, okunan);
+      s.ozet.notlar = s.ozet.notlar.concat(s.notlar);
+      return s;
     }
     /* Karar yoksa değişik iş dosyasının mahkemesi ve esas numarası tevzi formundadır */
     if (sr.adim === 3 && sr.evrak.tevzi && !okunan.tevzi) {
@@ -1028,10 +1074,12 @@
   };
 
   /* Sorgulanacak kayıtlar: seçilen aralık; kayıtlı sonucu olanlar (istenirse) atlanır, listede iki kez geçen dosya bir kez sorgulanır */
+  /* atla işlev de olabilir: kayıtlı sonucu alır, dosya atlanacaksa true döner (KH.sorguGerekli ile) */
   KH.isListesi = function (kayitlar, bas, adet, atla, sonuclar) {
     const gorulen = {};
+    const atlanir = typeof atla === 'function' ? atla : function (s) { return atla && !!s; };
     return kayitlar.map(function (x, i) { return { x: x, sira: i + 1 }; }).slice(bas - 1, bas - 1 + adet).filter(function (y) {
-      if ((atla && sonuclar[y.x.anahtar]) || gorulen[y.x.anahtar]) return false;
+      if (atlanir(sonuclar[y.x.anahtar]) || gorulen[y.x.anahtar]) return false;
       gorulen[y.x.anahtar] = true;
       return true;
     });
@@ -1386,7 +1434,7 @@
   };
 
   /* ---------- Kayıtlı sonuçlar (tarayıcıda; oturum düşerse kaldığı yerden devam) ---------- */
-  const DEPO = 'konutHacziSorgu.sonuclar', DEPO_BANKA = 'konutHacziSorgu.banka';
+  const DEPO = 'konutHacziSorgu.sonuclar', DEPO_BANKA = 'konutHacziSorgu.banka', DEPO_AYAR = 'konutHacziSorgu.ayar';
   function depoOku(anahtar) { try { return JSON.parse(kok.localStorage.getItem(anahtar || DEPO) || '{}') || {}; } catch (e) { return {}; } }
   function depoYaz(v, anahtar) { try { kok.localStorage.setItem(anahtar || DEPO, JSON.stringify(v)); } catch (e) { /* dolu ya da kapalı */ } }
 
@@ -1409,7 +1457,9 @@
       + '<label>Excel: <input type="file" accept=".xlsx" class="kh-dosya"></label>'
       + '<label class="kh-daire-s" style="display:none">İcra dairesi (Excel\'de yoksa): <input type="text" class="kh-daire" placeholder="İstanbul Anadolu 2. Banka Alacakları İcra Dairesi"></label>'
       + '<label>Başlangıç sırası <input type="number" class="kh-bas" min="1" value="1"> &nbsp; Kaç dosya <input type="number" class="kh-adet" min="1" value="10"></label>'
+      + '<label title="Dosya başına arama, evrak listesi ve güncel karar (çoğu dosyada tek belge). Karar bekleyen dosyanın tevzi formu, talimat yazısı ve önceki turların kararları açılmaz. Seçim bu tarayıcıda hatırlanır"><input type="checkbox" class="kh-yalniz"> Yalnız değişik iş kararını sorgula (daha az istek)</label>'
       + '<label><input type="checkbox" class="kh-atla" checked> Kayıtlı sonucu olanları yeniden sorgulama</label>'
+      + '<label title="Kayıtlı sonucunda güncel turun kararı henüz gelmemiş görünen dosyalar yeniden sorgulanır; kararı gelmiş olanlara dokunulmaz"><input type="checkbox" class="kh-bekleyen"> …ama kararı henüz gelmemiş olanları yeniden sorgula</label>'
       + '<label>İstekler arası bekleme (sn) <input type="number" class="kh-ara" min="2" value="4"></label>'
       + '<button class="kh-b kh-basla" disabled>Başlat</button><button class="kh-b kh-ikincil kh-dur" disabled>Durdur</button><button class="kh-b kh-indir" disabled>Excel\'i indir</button>'
       + '<button class="kh-b kh-karar" disabled title="Yalnız değişik iş kararlarının dökümü: onaylandı, kaldırıldı, reddedildi ya da bekleniyor; hüküm cümlesiyle birlikte sade bir Excel. Kayıtlı sonuçlardan üretilir, yeniden sorgu yapmaz">Karar listesini indir</button>'
@@ -1425,13 +1475,17 @@
     const durum = function (m, hata) { $('.kh-d').innerHTML = ''; const s = d.createElement('span'); if (hata) s.className = 'kh-hata'; s.textContent = m; $('.kh-d').appendChild(s); };
     const kayitliSay = function () { return kayitlar.filter(function (x) { return sonuclar[x.anahtar]; }).length; };
     const dugmeler = function (kapali) { ['.kh-basla', '.kh-isim', '.kh-banka'].forEach(function (c) { $(c).disabled = kapali; }); $('.kh-dur').disabled = !kapali; };
+    const sorguAyari = function () { return { atla: $('.kh-atla').checked, yalnizKarar: $('.kh-yalniz').checked, bekleyen: $('.kh-bekleyen').checked }; };
     const listele = function () {
       const r = KH.kayitlar(hucreler, $('.kh-daire').value);
       kayitlar = r.kayitlar;
       $('.kh-daire-s').style.display = r.sutunlar.daire ? 'none' : '';
       const eksik = kayitlar.filter(function (x) { return !x.daire; }).length;
       const ks = kayitliSay();
-      const ilkBos = kayitlar.findIndex(function (x) { return !sonuclar[x.anahtar]; });
+      /* Varsayılan aralık: seçili kutulara göre sorgulanması gereken ilk dosyadan listenin sonuna */
+      const kutular = sorguAyari();
+      kutular.atla = true;
+      const ilkBos = kayitlar.findIndex(function (x) { return KH.sorguGerekli(sonuclar[x.anahtar], kutular); });
       $('.kh-bas').value = ilkBos >= 0 ? ilkBos + 1 : 1;
       $('.kh-adet').value = Math.max(1, kayitlar.length - (ilkBos >= 0 ? ilkBos : 0));
       $('.kh-basla').disabled = !kayitlar.length || eksik > 0 || calisiyor;
@@ -1446,6 +1500,12 @@
     };
     $('.kh-x').onclick = function () { k.style.display = 'none'; };
     $('.kh-daire').oninput = function () { if (hucreler) listele(); };
+    /* Yalnız karar seçimi tarayıcıda hatırlanır; kutular değişince varsayılan aralık yeniden hesaplanır */
+    $('.kh-yalniz').checked = !!depoOku(DEPO_AYAR).yalnizKarar;
+    $('.kh-yalniz').onchange = $('.kh-bekleyen').onchange = function () {
+      depoYaz({ yalnizKarar: $('.kh-yalniz').checked }, DEPO_AYAR);
+      if (hucreler && !calisiyor) listele();
+    };
     $('.kh-dosya').onchange = async function (e) {
       const f = e.target.files[0];
       if (!f) return;
@@ -1499,9 +1559,9 @@
       li.scrollIntoView({ block: 'nearest' });
     };
     $('.kh-basla').onclick = async function () {
-      const bas = Math.max(1, +$('.kh-bas').value || 1), adet = Math.max(1, +$('.kh-adet').value || 10), atla = $('.kh-atla').checked;
-      const is = KH.isListesi(kayitlar, bas, adet, atla, sonuclar);
-      if (!is.length) { durum('Sorgulanacak dosya yok (seçilen aralıktaki dosyaların sonucu kayıtlı).', true); return; }
+      const bas = Math.max(1, +$('.kh-bas').value || 1), adet = Math.max(1, +$('.kh-adet').value || 10), ayar = sorguAyari();
+      const is = KH.isListesi(kayitlar, bas, adet, function (s) { return !KH.sorguGerekli(s, ayar); }, sonuclar);
+      if (!is.length) { durum('Sorgulanacak dosya yok (seçilen aralıktaki dosyaların sonucu kayıtlı' + (ayar.bekleyen ? ', kararı bekleyen de yok' : '') + ').', true); return; }
       durdur = false; calisiyor = true;
       dugmeler(true); $('.kh-liste').innerHTML = '';
       let ileti = '';
@@ -1510,10 +1570,15 @@
       for (const y of is) {
         if (durdur) break;
         i++;
-        ileti = i + '/' + is.length + ': ' + y.x.no + ' sorgulanıyor…';
+        ileti = i + '/' + is.length + ': ' + y.x.no + (ayar.yalnizKarar ? ' kararı sorgulanıyor…' : ' sorgulanıyor…');
         durum(ileti);
         let s;
-        try { s = await KH.dosyaSorgula(bag, y.x); }
+        try {
+          s = await KH.dosyaSorgula(bag, y.x, { yalnizKarar: ayar.yalnizKarar });
+          /* Yalnız karar sorgusu, dosyanın daha önce isimle bulunmuş talimat dosyalarını silmez */
+          const eski = sonuclar[y.x.anahtar];
+          if (ayar.yalnizKarar && eski && eski.isim && s.ozet) s.isim = eski.isim;
+        }
         catch (hata) {
           if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = hata.message + '. Bot durdu; ' + (hata.kod === 'BAGLANTI' ? 'biraz sonra' : 'yeniden giriş yapıp') + ' kaldığı yerden devam edin (sonuçlar kayıtlı).'; break; }
           s = { daire: y.x.daire, no: y.x.no, notlar: [], ozet: null, durum: hata.kod === 'ATLA' ? 'Atlandı' : 'Hata', mesaj: hata.message, gecici: hata.kod !== 'ATLA' };
@@ -1527,7 +1592,7 @@
       calisiyor = false;
       dugmeler(false);
       if (durdu) durum(durdu, true);
-      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosya sorgulandı; listedeki ' + kayitlar.length + ' satırın ' + kayitliSay() + ' tanesinin sonucu hazır. Güncel karar: ' + KH.kararSayimMetni(KH.kararSayim(kayitlar, sonuclar)) + '. "Excel\'i indir" ya da "Karar listesini indir" ile alın.');
+      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosya sorgulandı' + (ayar.yalnizKarar ? ' (yalnız karar)' : '') + '; listedeki ' + kayitlar.length + ' satırın ' + kayitliSay() + ' tanesinin sonucu hazır. Güncel karar: ' + KH.kararSayimMetni(KH.kararSayim(kayitlar, sonuclar)) + '. "Excel\'i indir" ya da "Karar listesini indir" ile alın.');
     };
     /* Banka cevapları: seçilen aralıktaki dosyalarda bankalardan gelen haciz cevaplarını okur; sonuç ayrı depoda (bankalar) tutulur */
     $('.kh-banka').onclick = async function () {
