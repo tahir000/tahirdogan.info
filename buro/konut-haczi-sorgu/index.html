@@ -40,7 +40,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <div class="kap">
 <a class="geri" href="../">← Büro Araçları</a>
 <h1>Konut Haczi Sorgu</h1>
-<p>Konut haczi talebi gönderilen icra dosyalarını İmza Pro üzerinden UYAP'ta sorgular; sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş dosyasını ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. İstenirse dosyaya bankalardan gelen haciz cevaplarını da okuyup sonucunu yazar. Yalnız sorgular.</p>
+<p>Konut haczi talebi gönderilen icra dosyalarını İmza Pro üzerinden UYAP'ta sorgular; sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş kararının sonucunu (haciz kararı onaylanmış mı) ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. İstenirse dosyaya bankalardan gelen haciz cevaplarını da okuyup sonucunu yazar. Yalnız sorgular.</p>
 </div>
 </header>
 <main class="kap">
@@ -60,6 +60,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>Konut haczi talebi gönderilen dosyaların Excel'ini seçin. Başlık satırı gerekmez: bot dosya numarası sütununu ("2026/12345" biçimli hücreler) ve icra dairesi sütununu içerikten bulur. Excel'de daire sütunu yoksa panelde daire adını yazacağınız bir kutu açılır.</li>
 <li>Başlangıç sırasını ve kaç dosya sorgulanacağını seçip <strong>Başlat</strong>'a basın. Dosya başına üç dört istek gider; her dosya yaklaşık 10–20 saniye sürer.</li>
 <li>Bitince (ya da arada) <strong>Excel'i indir</strong>. İnen dosya yeni bir Excel'dir: listenizdeki her dosya bir satır, sorgulanmayanlar "Sorgulanmadı" notuyla.</li>
+<li>Yalnız "haciz kararı onaylanmış mı" sorusunun cevabı gerekiyorsa <strong>Karar listesini indir</strong>. Aynı sorgunun sonuçlarından sade bir Excel üretir; yeniden sorgu yapmaz.</li>
 </ol>
 <p class="not">Sonuçlar tarayıcıda saklanır. UYAP oturumu düşerse yeniden giriş yapıp yer imine tıklayın, aynı Excel'i seçin: bot kaldığı dosyadan devam eder. Baştan sorgulamak için "Kayıtları sil"e basın ya da "Kayıtlı sonucu olanları yeniden sorgulama" kutusunun işaretini kaldırın.</p>
 </section>
@@ -88,7 +89,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ol>
 <li>İcra dairesini ve dosya numarasını UYAP'ta arar: önce açık, bulamazsa kapalı dosyalarda.</li>
 <li>Evrak listesini alır. Değişik iş kararını gönderen mahkeme ile esas numarası ve talimat dairesi ile talimat dosya numarası evrak listesinde yazılıdır.</li>
-<li>Dosyada <strong>değişik iş kararı</strong> varsa kararı açar: esas no, karar no, karar tarihi ve sonucu (onaylandı, kaldırıldı, reddedildi) okur. Sonuç yalnız hüküm bölümünde aranır.</li>
+<li>Dosyada <strong>değişik iş kararı</strong> varsa kararı açar: esas no, karar no, karar tarihi ve sonucu (onaylandı, kısmen onaylandı, kaldırıldı, reddedildi) okur. Sonuç yalnız hüküm bölümünde aranır; sonucun dayandığı hüküm cümlesi karar listesine yazılır.</li>
 <li>Karar henüz yoksa ama dosya tevzi edilmişse (3. aşama) <strong>tevzi formunu</strong> açar; değişik iş dosyasının mahkemesini ve esas numarasını oradan alır.</li>
 <li>Talimat yazılmış ama talimat dosyası henüz gelmemişse (6. aşama) <strong>talimat yazısını</strong> açar ve hangi yere yazıldığını okur.</li>
 <li>Dosyadaki son karardan sonra yeni bir tevzi formu gelmişse onu da açar: konut haczine aitse yeni bir tur başlamıştır, aşama 3 olur ve yeni değişik iş dosyası "KARAR BEKLENİYOR" notuyla en üste yazılır; başka bir davaya aitse dikkate alınmaz.</li>
@@ -140,7 +141,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>Listedeki Bilgi</td><td>Listenizde o satırdaki öteki hücreler (örneğin talep türü).</td></tr>
 <tr><td>Aşama, Durum</td><td>Aşamanın numarası ve adı; sıradaki iş.</td></tr>
 <tr><td>D.İş Mahkemesi, Esas No, Karar No</td><td>İcra hukuk mahkemesindeki değişik iş dosyası. Dosyada birden çok karar varsa her biri hücrede ayrı satırdadır.</td></tr>
-<tr><td>Karar Tarihi, Karar Sonucu</td><td>ONAYLANDI, KALDIRILDI (adres konut sayılmamış), REDDEDİLDİ ya da KARAR BEKLENİYOR (3. aşama).</td></tr>
+<tr><td>Karar Tarihi, Karar Sonucu</td><td>ONAYLANDI, KISMEN ONAYLANDI, KALDIRILDI, REDDEDİLDİ ya da KARAR BEKLENİYOR (3. aşama). Sonuçların anlamı aşağıda, "Karar listesi" bölümündedir.</td></tr>
 <tr><td>Talimat Dairesi, Talimat Dosya No</td><td>Talimatı kaydeden icra dairesi ve verdiği talimat dosya numarası.</td></tr>
 <tr><td>Talimat Yazılan Yer</td><td>Talimat dosyası henüz açılmamışsa talimat yazısının muhatabı.</td></tr>
 <tr><td>1 – 7 tarihleri</td><td>Sürecin her adımındaki evrakın tarihi.</td></tr>
@@ -154,12 +155,38 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 </section>
 
 <section>
+<h2>Karar listesi: haciz kararı onaylanmış mı</h2>
+<p><strong>Karar listesini indir</strong> düğmesi, sorgulanan dosyalardaki değişik iş kararlarını ayrı ve sade bir Excel'e döker. Sorgu sonuçlarından üretilir, UYAP'a yeniden istek göndermez; listeyi önce <strong>Başlat</strong> ile sorgulamış olmanız gerekir.</p>
+<div class="tablo">
+<table>
+<tr><th>Karar Sonucu</th><th>Anlamı</th></tr>
+<tr><td>ONAYLANDI</td><td>Mahkeme icra müdürlüğünün konutta haciz kararını onaylamış. Hükümde yalnız "talebin kabulüne" yazıyorsa da onay sayılır.</td></tr>
+<tr><td>KISMEN ONAYLANDI</td><td>Hükümde hem onay hem kaldırma ya da ret var (örneğin iki adresten biri onaylanmış). Neyin onaylandığı hüküm sütunundan okunur.</td></tr>
+<tr><td>KALDIRILDI</td><td>Mahkeme konutta haciz kararını kaldırmış. Sebep karardan anlaşılıyorsa notta "adres konut sayılmamış" yazar; anlaşılmıyorsa hüküm ve gerekçe sütunlarına bakın.</td></tr>
+<tr><td>REDDEDİLDİ</td><td>Mahkeme talebi reddetmiş.</td></tr>
+<tr><td>YETKİSİZLİK, GÖREVSİZLİK</td><td>Mahkeme dosyayı başka mahkemeye göndermiş; karar oradan çıkacaktır.</td></tr>
+<tr><td>KARAR BEKLENİYOR</td><td>Dosya mahkemeye tevzi edilmiş, karar henüz icra dosyasına gelmemiş. Mahkeme ve esas numarası tevzi formundan yazılır.</td></tr>
+<tr><td>KARAR YOK</td><td>Süreç karar aşamasına gelmemiş (0–2. aşama) ya da talimat karar alınmadan doğrudan yazılmış. Not sütununda aşama ve sıradaki iş yazar.</td></tr>
+<tr><td>SONUÇ OKUNAMADI</td><td>Karar dosyada var ama metni açılamadı ya da hükmü tanınan kalıplara uymuyor.</td></tr>
+</table>
+</div>
+<ul>
+<li>Her karar bir satırdır. Dosyada iki tur varsa (örneğin ilk adres için kaldırılmış, yeni adres için yeniden yazılmış) iki satır çıkar; <strong>Süreç</strong> sütunu kararın güncel tura mı, önceki bir tura mı ait olduğunu söyler. Dosyanın bugünkü durumu için "Güncel" satırlara bakın.</li>
+<li><strong>Hüküm (karardan)</strong> sütununda sonucun dayandığı cümle kararda yazdığı gibi durur; sonucu bu cümleyle hızla doğrulayabilirsiniz.</li>
+<li><strong>Gerekçe</strong> sütunu yalnız onaylanmayan kararlarda dolar: gerekçenin son cümleleri, kanun metni aktarmaları atılarak.</li>
+<li>İkinci sayfa <strong>Özet</strong>'tir: güncel turun sonucuna göre dosya sayıları. Listede iki kez geçen dosya bir kez sayılır.</li>
+<li>1.3.0 sürümünden önce sorgulanmış dosyalarda hüküm ve gerekçe sütunları boş kalır, kısmi kararlar "KALDIRILDI" görünür. Bu dosyaları "Kayıtlı sonucu olanları yeniden sorgulama" kutusunun işaretini kaldırıp yeniden sorgulayın.</li>
+</ul>
+</section>
+
+<section>
 <h2>Elle bakılması gerekenler</h2>
 <ul>
 <li class="uyari">Bot talep evrakının içini okumaz. Dosyada konutla ilgisi olmayan bir taşınır haciz talebi varsa 1. aşama görünür.</li>
 <li>Talimat değişik iş kararı alınmadan yazılmışsa notta "doğrudan yazılmış" diye belirtilir; karar sütunları boş kalır, talimat dairesi ve talimat dosya numarası yine yazılır.</li>
 <li>Talimat yazıldıktan sonra yeni bir taşınır haciz talebi atılmışsa notta tarihiyle görünür: yeni bir adres için atıldıysa o süreç 1. aşamadadır.</li>
 <li>Karar okunamazsa mahkeme ve esas numarası evrak listesinden yazılır, karar no ve sonuç boş kalır.</li>
+<li>Karar sonucu hükümdeki sözcüklerden çıkarılır (onaylanmasına, kaldırılmasına, reddine, kabulüne). "KISMEN ONAYLANDI" yazan ve notunda "hem onay hem kaldırma ya da ret ifadesi geçiyor" uyarısı bulunan kararların aslına bakın; onaylanmayan kararlarda işlem yapmadan önce kararı okuyun.</li>
 <li>Dosya UYAP'ta giriş yapılan avukatın hesabıyla görünmüyorsa "Dosya bulunamadı" yazılır.</li>
 <li>Banka cevabında "ELLE BAKIN" ve "OKUNAMADI" yazan satırlar ile bloke ya da haciz işlendiği görünen cevapların aslına UYAP'tan bakın: banka yazıları serbest metindir, bot yalnız tanıdığı kalıpları sınıflandırır.</li>
 </ul>
@@ -168,7 +195,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <section>
 <h2>Güvenlik ve sınırlar</h2>
 <ul>
-<li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar; banka sorgusunda bankalardan gelen cevap yazılarını açıp okur. Banka yazılarının metni saklanmaz, yalnız sonucu saklanır. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
+<li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar; banka sorgusunda bankalardan gelen cevap yazılarını açıp okur. Banka yazılarının metni saklanmaz, yalnız sonucu saklanır. Değişik iş kararından yalnız hüküm cümlesi ile onaylanmayan kararlarda gerekçenin son cümleleri saklanır; 11 haneli numaralar (kimlik no) gizlenir. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
 <li>İstekler arasında en az 4 saniye bekler (panelden değiştirilebilir, en az 2). UYAP yanıt vermezse artan aralarla üç kez yeniden dener, düzelmezse durur; yanıtsız kalan dosya "bulunamadı" sayılmaz.</li>
 <li>UYAP oturumu kapanırsa ya da güvenlik doğrulaması isterse durur. UYAP belge yerine "eş zamanlı olarak birden fazla sorgulama yapamazsınız" uyarısı verirse belgeyi 6, 12 ve 25 saniye arayla yeniden ister; uyarı sürerse durur.</li>
 <li>Excel ve sonuçlar tarayıcıdan dışarı gönderilmez; sonuçlar yalnız bu tarayıcıda, İmza Pro sayfasının deposunda saklanır. UYAP Sorgu Aracı ya da başka biri aynı hesapla sorgu yaparken çalıştırmayın.</li>
@@ -177,7 +204,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.2.3 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.3.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

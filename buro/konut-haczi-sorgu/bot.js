@@ -5,6 +5,8 @@
  * dosyalarının evrak listesine bakar; konutta haciz (İİK m.79/a) sürecinin hangi adımda olduğunu,
  * icra hukuk mahkemesindeki değişik iş dosyasını (mahkeme, esas no, karar no, karar tarihi, sonuç)
  * ve talimat dairesinde açılan talimat dosyasının numarasını bulur; sonucu yeni bir Excel olarak verir.
+ * "Karar listesini indir" aynı sonuçlardan yalnız değişik iş kararlarını döker: karar başına bir satır, sonuç
+ * (onaylandı, kısmen onaylandı, kaldırıldı, reddedildi, bekleniyor), hüküm cümlesi ve özet sayfası.
  *
  * Yalnız sorgular: talep göndermez, ücretli sorgu yapmaz, giriş yapmaz. Veriyi dışarı göndermez;
  * Excel tarayıcıda okunur ve yazılır.
@@ -36,7 +38,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.2.3';
+  const SURUM = '1.3.0';
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -192,7 +194,13 @@
    *   "ESAS NO : 2030/77 D.İş / KARAR NO : 2030/91 / … İcra Dairesi : 2030/1234 … GEREĞİ DÜŞÜNÜLDÜ: … İCRA MÜDÜRLÜĞÜ KARARININ ONAYLANMASINA"
    * Kararın gerekçesi kanun maddesini ("…kararın onaylanmasına kesin olarak karar verir…") aktardığı için sonuç
    * yalnız hüküm bölümünde (son "KARAR:" / "HÜKÜM" başlığından, yoksa "GEREĞİ DÜŞÜNÜLDÜ"den sonra) aranır.
+   * Hükümde hem onay hem kaldırma ya da ret varsa sonuç "KISMEN ONAYLANDI" olur. Sonucun dayandığı hüküm cümlesi
+   * (hukum) ve onaylanmayan kararda gerekçenin sonu (gerekce) karar listesine yazılmak üzere ayrılır.
    */
+  /* Tırnak içindeki uzun bölümler (kanun metni aktarmaları) sonuç aranırken dışarıda tutulur */
+  function tirnaksiz(t) { return String(t).replace(/["“”«»][^"“”«»]{20,}?["“”«»]/g, ' '); }
+  /* Excel'e yazılacak alıntı: boşluklar sadeleşir, 11 haneli numaralar (kimlik no) gizlenir */
+  function alinti(t) { return metin(t).replace(/(^|\D)\d{11}(?!\d)/g, '$1***********'); }
   KH.kararCoz = function (ham) {
     const s = String(ham || '');
     const B = s.toLocaleUpperCase('tr');
@@ -214,16 +222,67 @@
     let bas = -1, x;
     const re = /(?:^|\n)[ \t]*(?:KARAR|HÜKÜM|H\s*Ü\s*K\s*Ü\s*M)[ \t]*[:\/;]/g;
     while ((x = re.exec(B))) bas = x.index;
-    if (bas < 0) bas = B.lastIndexOf('GEREĞİ DÜŞÜNÜLDÜ');
-    const hB = bas >= 0 ? B.slice(bas) : B.slice(-900);
-    const hS = bas >= 0 ? s.slice(bas) : s.slice(-900);
-    /* Hüküm büyük harfle yazılır; önce asıl metinde büyük harfli sözcük aranır */
-    const var_ = function (k) { return k.test(hS) || k.test(hB); };
-    if (var_(/KALDIRILMASINA/)) r.sonuc = 'KALDIRILDI';
-    else if (var_(/ONAYLANMASINA/)) r.sonuc = 'ONAYLANDI';
-    else if (var_(/REDDİNE/)) r.sonuc = 'REDDEDİLDİ';
-    else if (var_(/YER\s+OLMADIĞINA/)) r.sonuc = 'KARAR VERİLMESİNE YER OLMADIĞINA';
-    r.kesin = /KESİN/.test(hB);
+    /* baslikli: hüküm ayrı bir başlığın altında, bölge yalnız hükümdür. Başlık yoksa bölge gerekçeyi de içerir */
+    const baslikli = bas >= 0, gd = B.lastIndexOf('GEREĞİ DÜŞÜNÜLDÜ');
+    if (bas < 0) bas = gd;
+    const zS = tirnaksiz(bas >= 0 ? s.slice(bas) : s.slice(-900));
+    const zB = zS.toLocaleUpperCase('tr'), esBoy = zS.length === zB.length;
+    /* Sonuç sözcüğünün bölgedeki son geçişi (son) ve asıl metinde büyük harfle yazılmış son geçişi (buy) */
+    const gecis = function (kaynak) {
+      const k = new RegExp(kaynak, 'g'), y = { son: null, buy: null };
+      let m;
+      while ((m = k.exec(zB))) {
+        const g = { i: m.index, boy: m[0].length };
+        y.son = g;
+        if (esBoy && zS.substr(g.i, g.boy) === m[0]) y.buy = g;
+      }
+      return y;
+    };
+    const g = { O: gecis('ONAYLANMASINA'), K: gecis('KALDIRILMASINA'), R: gecis('REDDİNE'), B: gecis('KABULÜNE') };
+    /*
+     * Başlıksız kararda gerekçe kanun metnini tırnaksız da aktarabilir ("…kararın onaylanmasına, aksi halde
+     * kaldırılmasına…"). Hüküm büyük harfle yazıldığı için büyük harfli bir sonuç sözcüğü varsa yalnız onlar sayılır.
+     */
+    const yalnizBuyuk = !baslikli && Object.keys(g).some(function (a) { return g[a].buy; });
+    const O = yalnizBuyuk ? g.O.buy : g.O.son, K = yalnizBuyuk ? g.K.buy : g.K.son, R = yalnizBuyuk ? g.R.buy : g.R.son, Kb = yalnizBuyuk ? g.B.buy : g.B.son;
+    const ilk = function (k) { const m = zB.match(k); return m ? { i: m.index, boy: m[0].length } : null; };
+    const yetki = ilk(/YETKİSİZLİ[ĞK][A-ZÇĞİÖŞÜ]*/), gorev = ilk(/GÖREVSİZLİ[ĞK][A-ZÇĞİÖŞÜ]*/), yerYok = ilk(/YER\s+OLMADIĞINA/);
+    let dayanak = [];
+    if (O && (K || R)) {
+      if (baslikli || /KISMEN/.test(zB)) { r.sonuc = 'KISMEN ONAYLANDI'; dayanak = [O, K || R]; }
+      else {
+        /* Gerekçe ile hüküm iç içe ve iki ifade de var: hüküm sonda olduğu için son geçen esas alınır, elle bakılması istenir */
+        const red = K && R ? (K.i > R.i ? K : R) : K || R;
+        r.belirsiz = true;
+        if (O.i > red.i) { r.sonuc = 'ONAYLANDI'; dayanak = [O]; }
+        else { r.sonuc = red === K ? 'KALDIRILDI' : 'REDDEDİLDİ'; dayanak = [red]; }
+      }
+    }
+    else if (O) { r.sonuc = 'ONAYLANDI'; dayanak = [O]; }
+    else if (K) { r.sonuc = 'KALDIRILDI'; dayanak = [K]; }
+    else if (yetki || gorev) { r.sonuc = yetki ? 'YETKİSİZLİK' : 'GÖREVSİZLİK'; dayanak = [yetki || gorev]; }
+    else if (R) { r.sonuc = 'REDDEDİLDİ'; dayanak = [R]; }
+    /* Talep onay talebidir: hükümde yalnız "talebin kabulüne" yazıyorsa karar onaylanmıştır */
+    else if (Kb) { r.sonuc = /KISMEN\s+KABUL/.test(zB) ? 'KISMEN ONAYLANDI' : 'ONAYLANDI'; dayanak = [Kb]; }
+    else if (yerYok) { r.sonuc = 'KARAR VERİLMESİNE YER OLMADIĞINA'; dayanak = [yerYok]; }
+    /* Hüküm cümlesi: sonuç sözcüğünün satırı, sözcükte biter; uzunsa son 300 karakteri */
+    const kaynak = esBoy ? zS : zB;
+    const cumle = function (y) {
+      const a = kaynak.lastIndexOf('\n', y.i) + 1;
+      const t = alinti(kaynak.slice(a, y.i + y.boy)).replace(/^(?:(?:KARAR|HÜKÜM|H\s*Ü\s*K\s*Ü\s*M)\s*[:\/;]|GEREĞİ\s+DÜŞÜNÜLDÜ\s*[:;]?)\s*/i, '').replace(/^\d{1,2}\s*[-).:]\s*/, '');
+      return t.length > 300 ? '…' + t.slice(-300).replace(/^\S*\s/, '') : t;
+    };
+    r.hukum = dayanak.map(cumle).filter(function (t, i, l) { return t && l.indexOf(t) === i; }).join(' | ');
+    /* Onaylanmayan kararda gerekçenin sonu (somut olay değerlendirmesi); yalnız hüküm ayrı başlıktaysa ayrılabilir */
+    r.gerekce = '';
+    if (r.sonuc && r.sonuc !== 'ONAYLANDI' && baslikli && gd >= 0 && gd < bas) {
+      const ham = alinti(tirnaksiz(s.slice(gd + 'GEREĞİ DÜŞÜNÜLDÜ'.length, bas))).replace(/^[:;.\s]+/, '');
+      r.gerekce = ham.length > 350 ? '…' + ham.slice(-350).replace(/^[^.]{0,150}\.\s+/, '') : ham;
+    }
+    /* Kaldırmanın sebebi adresin konut sayılmaması mı (kanun metnindeki "konut olmadığının anlaşılması halinde" sayılmaz) */
+    r.konutDegil = /KONUT\s+OLMADIĞI(?!NIN\s+ANLAŞILMASI\s+HAL)|KONUT\s+(?:NİTELİĞİ|VASFI)[A-ZÇĞİÖŞÜ]*\s+(?:OLMADIĞI|BULUNMADIĞI|TAŞIMADIĞI)|İŞ\s?YERİ\s+(?:OLDUĞU|NİTELİĞİ|VASFI)/
+      .test(buyuk(baslikli ? zB + ' ' + r.gerekce : r.hukum));
+    r.kesin = /KESİN/.test(zB);
     r.konutMu = /KONUT/.test(B) || /79\s*\/\s*A/.test(B);
     return r;
   };
@@ -285,13 +344,19 @@
     const disler = (okunan.kararlar || []).map(function (k) {
       const c = k.coz || {}, e = k.evrak || {};
       const d = { mahkeme: metin(e.gonderen) || c.mahkeme || '', esasNo: c.esasNo || (dosyaNo(e.gonderenDosyaNo) || {}).no || '', kararNo: c.kararNo || '', kararTarihi: c.kararTarihi || '', sonuc: c.sonuc || '', evrakTarihi: tarihDuz(e.tarih) };
+      /* Karar listesi için: sonucun dayandığı hüküm cümlesi ve onaylanmayan kararda gerekçenin sonu */
+      if (c.hukum) d.hukum = c.hukum;
+      if (c.gerekce) d.gerekce = c.gerekce;
       if (k.okunamadi) o.notlar.push('Değişik iş kararı okunamadı (' + d.evrakTarihi + '); mahkeme ve esas no evrak listesinden alındı');
       else if (!c.sonuc) o.notlar.push('Değişik iş kararının sonucu okunamadı (' + d.esasNo + '); elle bakın');
       if (c.esasNo && e.gonderenDosyaNo && (dosyaNo(e.gonderenDosyaNo) || {}).no !== c.esasNo) o.notlar.push('Karardaki esas no (' + c.esasNo + ') evrak listesindekinden (' + e.gonderenDosyaNo + ') farklı');
       if (!k.okunamadi && c.esasNo && !c.konutMu) o.notlar.push('Değişik iş kararı (' + c.esasNo + ') konut haczi kararı gibi görünmüyor; elle bakın');
       if (c.icraNo && okunan.anaNo && c.icraNo !== okunan.anaNo) o.notlar.push('Değişik iş kararında (' + c.esasNo + ') yazan icra dosya no ' + c.icraNo + ', ana dosyadan farklı; elle bakın');
-      if (c.sonuc === 'KALDIRILDI') o.notlar.push('Mahkeme konutta haciz kararını kaldırmış (' + d.esasNo + '): adres konut sayılmamış');
+      if (c.sonuc === 'KALDIRILDI') o.notlar.push('Mahkeme konutta haciz kararını kaldırmış (' + d.esasNo + ')' + (c.konutDegil ? ': adres konut sayılmamış' : '; sebebi için hükme ve gerekçeye bakın'));
       if (c.sonuc === 'REDDEDİLDİ') o.notlar.push('Mahkeme talebi reddetmiş (' + d.esasNo + ')');
+      if (c.sonuc === 'KISMEN ONAYLANDI') o.notlar.push('Mahkeme kararı kısmen onaylamış (' + d.esasNo + '); neyin onaylandığına hükümden bakın');
+      if (c.sonuc === 'YETKİSİZLİK' || c.sonuc === 'GÖREVSİZLİK') o.notlar.push('Mahkeme ' + (c.sonuc === 'YETKİSİZLİK' ? 'yetkisizlik' : 'görevsizlik') + ' kararı vermiş (' + d.esasNo + '); dosyanın gönderildiği mahkemeye bakın');
+      if (c.belirsiz) o.notlar.push('Değişik iş kararında (' + d.esasNo + ') hem onay hem kaldırma ya da ret ifadesi geçiyor; sonuç son ifadeye göre yazıldı, elle bakın');
       return d;
     });
     /* Karar henüz yoksa (3. adım) değişik iş dosyası tevzi formundan bilinir; önceki turların kararlarının önüne yazılır */
@@ -346,6 +411,66 @@
       cok(talimatlar, function (t) { return t.daire; }), cok(talimatlar, function (t) { return t.dosyaNo; }), o.talimatYeri],
       tarihler, [im ? im.durum + (im.notlar && im.notlar.length ? ' (' + im.notlar.join('; ') + ')' : '') : '', KH.digerMetni(im), banka,
         o.notlar.concat(s.dosyaDurum && !/^AÇIK$/.test(buyuk(s.dosyaDurum)) ? ['Dosya durumu: ' + s.dosyaDurum] : []).join('; ')]);
+  };
+
+  /* ---------- Karar listesi (sade Excel) ---------- */
+  /*
+   * "Haciz kararı onaylanmış mı" sorusunun dökümü: değişik iş kararı başına bir satır. Aynı sorgunun kayıtlı
+   * sonuçlarından üretilir, ayrıca istek gitmez. "Süreç" sütunu kararın dosyadaki güncel tura mı, önceki bir tura mı
+   * ait olduğunu söyler; güncel turun kararı yoksa dosya "KARAR YOK" satırıyla ve aşamasıyla listelenir.
+   */
+  KH.KARAR_BASLIKLAR = ['İcra Dairesi', 'Dosya No', 'Listedeki Bilgi', 'D.İş Mahkemesi', 'D.İş Esas No', 'D.İş Karar No', 'Karar Tarihi', 'Karar Sonucu', 'Süreç', 'Hüküm (karardan)', 'Gerekçe (onaylanmayanlarda)', 'Not'];
+  const KARAR_GENISLIK = [44, 14, 28, 38, 14, 14, 13, 24, 10, 70, 70, 60];
+  const KARAR_SIRA = ['ONAYLANDI', 'KISMEN ONAYLANDI', 'KALDIRILDI', 'REDDEDİLDİ', 'YETKİSİZLİK', 'GÖREVSİZLİK', 'KARAR VERİLMESİNE YER OLMADIĞINA', 'SONUÇ OKUNAMADI', 'KARAR BEKLENİYOR', 'KARAR YOK', 'DOSYA BULUNAMADI', 'SORGULANMADI'];
+
+  KH.kararSatirlari = function (k, s) {
+    const bas = [k.daire, k.no, k.bilgi || ''];
+    const tek = function (sonuc, surec, not) { return bas.concat(['', '', '', '', sonuc, surec, '', '', not || '']); };
+    if (!s) return [tek('SORGULANMADI', '', '')];
+    if (!s.ozet) return [tek(buyuk(s.durum || 'Hata'), '', s.mesaj || (s.notlar || []).join('; '))];
+    const o = s.ozet, guncelTarih = (o.tarihler || [])[3] || '';
+    const notlar = (o.notlar || []).concat(s.dosyaDurum && !/^AÇIK$/.test(buyuk(s.dosyaDurum)) ? ['Dosya durumu: ' + s.dosyaDurum] : []);
+    /* Güncel turun kararı: sürecin 4. adım evrakıyla aynı gün dosyaya gelen karar; tevzi formundan bilinen, kararı bekleyen dosya da günceldir */
+    const l = (o.disler || []).map(function (d) {
+      const guncel = (d.sonuc === 'KARAR BEKLENİYOR' && !d.evrakTarihi) || (!!d.evrakTarihi && d.evrakTarihi === guncelTarih);
+      return bas.concat([d.mahkeme || '', d.esasNo ? d.esasNo + ' D.İş' : '', d.kararNo || '', d.kararTarihi || '', d.sonuc || 'SONUÇ OKUNAMADI', guncel ? 'Güncel' : 'Önceki', d.hukum || '', d.gerekce || '', '']);
+    });
+    if (!l.some(function (r) { return r[8] === 'Güncel'; })) l.unshift(tek('KARAR YOK', 'Güncel', o.adim + ' - ' + o.adimAdi + ': ' + o.siradaki));
+    /* Dosyaya ait notlar ilk satıra yazılır */
+    l[0][11] = [l[0][11]].concat(notlar).filter(Boolean).join('; ');
+    return l;
+  };
+
+  /* Dosya başına (listede yinelenen bir kez) güncel turun karar sonucu: [['ONAYLANDI', 12], ['KALDIRILDI', 2], …] */
+  KH.kararSayim = function (kayitlar, sonuclar) {
+    const say = {}, gorulen = {};
+    kayitlar.forEach(function (x) {
+      if (gorulen[x.anahtar]) return;
+      gorulen[x.anahtar] = true;
+      const st = KH.kararSatirlari(x, sonuclar[x.anahtar]);
+      const g = (st.find(function (r) { return r[8] === 'Güncel'; }) || st[0])[7];
+      say[g] = (say[g] || 0) + 1;
+    });
+    const yer = function (a) { const i = KARAR_SIRA.indexOf(a); return i < 0 ? KARAR_SIRA.length : i; };
+    return Object.keys(say).sort(function (a, b) { return yer(a) - yer(b) || (a < b ? -1 : 1); }).map(function (a) { return [a, say[a]]; });
+  };
+  KH.kararSayimMetni = function (sayim) { return sayim.map(function (x) { return x[0] + ' ' + x[1]; }).join(' · '); };
+
+  /* Karar listesi kitabı: "Karar Sonuçları" (karar başına satır) ve "Özet" (sonuç başına dosya sayısı) */
+  KH.kararExcel = async function (kayitlar, sonuclar) {
+    const gorulen = {};
+    let satirlar = [];
+    kayitlar.forEach(function (x) {
+      if (gorulen[x.anahtar]) return;
+      gorulen[x.anahtar] = true;
+      satirlar = satirlar.concat(KH.kararSatirlari(x, sonuclar[x.anahtar]));
+    });
+    const sayim = KH.kararSayim(kayitlar, sonuclar);
+    const toplam = sayim.reduce(function (t, x) { return t + x[1]; }, 0);
+    return KH.kitapYaz([
+      { ad: 'Karar Sonuçları', xml: KH.sayfaXml(KH.KARAR_BASLIKLAR, KARAR_GENISLIK, satirlar, 2) },
+      { ad: 'Özet', xml: KH.sayfaXml(['Karar Sonucu (güncel tur)', 'Dosya Sayısı'], [36, 14], sayim.concat([['TOPLAM', toplam]]), 0, 4) }
+    ]);
   };
 
   /* ---------- Zip (xlsx ve UDF) ---------- */
@@ -481,11 +606,12 @@
 
   /* ---------- Excel yazma (yeni çalışma kitabı) ---------- */
   /* Bir sayfanın XML'i: koyu başlık satırı, dondurulmuş ilk satır (ve ilk "dondur" sütun), süzgeç. Sayılar iki ondalıkla gösterilir */
-  KH.sayfaXml = function (basliklar, genislikler, satirlar, dondur) {
+  KH.sayfaXml = function (basliklar, genislikler, satirlar, dondur, sayiStili) {
     const hucre = function (v, r, c, stil) {
       const ref = sutunHarf(c) + r;
       if (v === '' || v === null || v === undefined) return '<c r="' + ref + '" s="' + stil + '"/>';
-      if (typeof v === 'number') return '<c r="' + ref + '" s="3"><v>' + v + '</v></c>';
+      /* Sayı biçemi: 3 iki ondalıklı (tutar), 4 tam sayı (adet) */
+      if (typeof v === 'number') return '<c r="' + ref + '" s="' + (sayiStili || 3) + '"><v>' + v + '</v></c>';
       return '<c r="' + ref + '" s="' + stil + '" t="inlineStr"><is><t xml:space="preserve">' + xmlKac(v) + '</t></is></c>';
     };
     const n = basliklar.length, d = dondur || 0;
@@ -502,29 +628,37 @@
   KH.excelXml = function (satirlar) { return KH.sayfaXml(KH.BASLIKLAR, GENISLIK, satirlar, 2); };
   /* bankaSatirlari verilirse (boş da olsa) ikinci sayfa olarak "Banka Cevapları" eklenir */
   KH.excelYaz = async function (satirlar, bankaSatirlari) {
-    const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', iki = Array.isArray(bankaSatirlari);
+    const sayfalar = [{ ad: 'Konut Haczi', xml: KH.excelXml(satirlar) }];
+    if (Array.isArray(bankaSatirlari)) sayfalar.push({ ad: 'Banka Cevapları', xml: KH.sayfaXml(KH.BANKA_BASLIKLAR, BANKA_GENISLIK, bankaSatirlari, 2) });
+    return KH.kitapYaz(sayfalar);
+  };
+  /* Çalışma kitabı: sayfalar = [{ ad, xml }]; xml KH.sayfaXml çıktısıdır */
+  KH.kitapYaz = async function (sayfalar) {
+    const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
     const sayfaTuru = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml', sayfaIliski = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet';
+    const her = function (f) { return sayfalar.map(function (s, i) { return f(s, i + 1); }).join(''); };
     const dosyalar = {
-      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + sayfaTuru + '"/>'
-        + (iki ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="' + sayfaTuru + '"/>' : '')
+      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        + her(function (s, n) { return '<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="' + sayfaTuru + '"/>'; })
         + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
       '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-      'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ' + ns + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Konut Haczi" sheetId="1" r:id="rId1"/>'
-        + (iki ? '<sheet name="Banka Cevapları" sheetId="2" r:id="rId3"/>' : '') + '</sheets></workbook>',
-      'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + sayfaIliski + '" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-        + (iki ? '<Relationship Id="rId3" Type="' + sayfaIliski + '" Target="worksheets/sheet2.xml"/>' : '') + '</Relationships>',
+      'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ' + ns + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + her(function (s, n) { return '<sheet name="' + xmlKac(s.ad) + '" sheetId="' + n + '" r:id="rId' + n + '"/>'; }) + '</sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + her(function (s, n) { return '<Relationship Id="rId' + n + '" Type="' + sayfaIliski + '" Target="worksheets/sheet' + n + '.xml"/>'; })
+        + '<Relationship Id="rId' + (sayfalar.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
       'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ' + ns + '><fonts count="2"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
         + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3B3F73"/><bgColor indexed="64"/></patternFill></fill></fills>'
         + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFDCDEEA"/></left><right style="thin"><color rgb="FFDCDEEA"/></right><top style="thin"><color rgb="FFDCDEEA"/></top><bottom style="thin"><color rgb="FFDCDEEA"/></bottom><diagonal/></border></borders>'
         + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        + '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        + '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
         + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
         + '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'
-        + '<xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs>'
-        + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-      'xl/worksheets/sheet1.xml': KH.excelXml(satirlar)
+        + '<xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+        + '<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs>'
+        + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
     };
-    if (iki) dosyalar['xl/worksheets/sheet2.xml'] = KH.sayfaXml(KH.BANKA_BASLIKLAR, BANKA_GENISLIK, bankaSatirlari, 2);
+    sayfalar.forEach(function (s, i) { dosyalar['xl/worksheets/sheet' + (i + 1) + '.xml'] = s.xml; });
     const g = [];
     for (const ad of Object.keys(dosyalar)) g.push(await girdiYap(ad, dosyalar[ad]));
     return zipYaz(g);
@@ -1271,20 +1405,21 @@
     const k = d.createElement('div');
     k.id = 'kh-kok';
     k.innerHTML = '<button class="kh-x" title="Kapat">×</button><h2>Konut Haczi Sorgu</h2>'
-      + '<div>Excel\'deki icra dosyalarının evrak listesine bakar; konut haczi sürecinin adımını, değişik iş dosyasını ve talimat dosya numarasını bulur; banka cevaplarını okur. Yalnız sorgular.</div>'
+      + '<div>Excel\'deki icra dosyalarının evrak listesine bakar; konut haczi sürecinin adımını, değişik iş kararının sonucunu (onaylandı mı) ve talimat dosya numarasını bulur; banka cevaplarını okur. Yalnız sorgular.</div>'
       + '<label>Excel: <input type="file" accept=".xlsx" class="kh-dosya"></label>'
       + '<label class="kh-daire-s" style="display:none">İcra dairesi (Excel\'de yoksa): <input type="text" class="kh-daire" placeholder="İstanbul Anadolu 2. Banka Alacakları İcra Dairesi"></label>'
       + '<label>Başlangıç sırası <input type="number" class="kh-bas" min="1" value="1"> &nbsp; Kaç dosya <input type="number" class="kh-adet" min="1" value="10"></label>'
       + '<label><input type="checkbox" class="kh-atla" checked> Kayıtlı sonucu olanları yeniden sorgulama</label>'
       + '<label>İstekler arası bekleme (sn) <input type="number" class="kh-ara" min="2" value="4"></label>'
       + '<button class="kh-b kh-basla" disabled>Başlat</button><button class="kh-b kh-ikincil kh-dur" disabled>Durdur</button><button class="kh-b kh-indir" disabled>Excel\'i indir</button>'
+      + '<button class="kh-b kh-karar" disabled title="Yalnız değişik iş kararlarının dökümü: onaylandı, kaldırıldı, reddedildi ya da bekleniyor; hüküm cümlesiyle birlikte sade bir Excel. Kayıtlı sonuçlardan üretilir, yeniden sorgu yapmaz">Karar listesini indir</button>'
       + '<button class="kh-b kh-ikincil kh-isim" disabled title="Kararı olan dosyalarda talimat dosyasını borçlunun adı ve soyadıyla arar (Kişi ile Ara)">Talimatı isimle ara</button>'
       + '<button class="kh-b kh-ikincil kh-banka" disabled title="Seçilen aralıktaki dosyalarda bankalardan gelen haciz cevaplarını okur: hesap yok, bakiye yok, haciz işlendi ya da bloke">Banka cevaplarını sorgula</button>'
       + '<button class="kh-b kh-ikincil kh-sil" title="Tarayıcıda saklanan sonuçları siler">Kayıtları sil</button>'
       + '<div class="kh-d"></div><ol class="kh-liste"></ol>';
     d.body.appendChild(k);
     const $ = function (c) { return k.querySelector(c); };
-    let hucreler = null, kayitlar = [], ad = 'Konut Haczi Sorgu.xlsx', durdur = false, calisiyor = false;
+    let hucreler = null, kayitlar = [], ad = 'Konut Haczi Sorgu.xlsx', adKarar = 'Konut Haczi Karar Sonuçları.xlsx', durdur = false, calisiyor = false;
     let sonuclar = depoOku(), bankalar = depoOku(DEPO_BANKA);
     KH.sonuclar = sonuclar; KH.bankalar = bankalar;
     const durum = function (m, hata) { $('.kh-d').innerHTML = ''; const s = d.createElement('span'); if (hata) s.className = 'kh-hata'; s.textContent = m; $('.kh-d').appendChild(s); };
@@ -1303,6 +1438,7 @@
       $('.kh-isim').disabled = !kayitlar.length || eksik > 0 || calisiyor;
       $('.kh-banka').disabled = !kayitlar.length || eksik > 0 || calisiyor;
       $('.kh-indir').disabled = !kayitlar.length;
+      $('.kh-karar').disabled = !kayitlar.length;
       const bs = kayitlar.filter(function (x) { return bankalar[x.anahtar]; }).length;
       if (!kayitlar.length) durum('Excel\'de "2026/12345" biçiminde dosya numarası bulunamadı.', true);
       else if (eksik) durum(kayitlar.length + ' dosya okundu; icra dairesi sütunu yok. Daire adını yukarıya yazın.', true);
@@ -1316,6 +1452,7 @@
       try {
         hucreler = await KH.excelHucreler(new Uint8Array(await f.arrayBuffer()));
         ad = f.name.replace(/\.xlsx$/i, '') + ' - Konut Haczi Sorgu.xlsx';
+        adKarar = f.name.replace(/\.xlsx$/i, '') + ' - Karar Sonuçları.xlsx';
         listele();
       } catch (hata) { durum('Excel okunamadı: ' + hata.message, true); }
     };
@@ -1328,6 +1465,11 @@
       $('.kh-liste').innerHTML = '';
       if (hucreler) listele(); else durum('Kayıtlı sonuçlar silindi.');
     };
+    const kaydet = function (blob, dosyaAdi) {
+      const a = d.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = dosyaAdi; d.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    };
     $('.kh-indir').onclick = async function () {
       /* Banka cevabı sorgulanmışsa ikinci sayfa eklenir: dosya başına (listede yinelenenler bir kez) cevapların dökümü */
       const gorulen = {};
@@ -1337,10 +1479,12 @@
         gorulen[x.anahtar] = true;
         bankaSatirlari = (bankaSatirlari || []).concat(KH.bankaSatirlari(x, bankalar[x.anahtar]));
       });
-      const blob = await KH.excelYaz(kayitlar.map(function (x) { return KH.satir(x, sonuclar[x.anahtar], bankalar[x.anahtar]); }), bankaSatirlari || undefined);
-      const a = d.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = ad; d.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      kaydet(await KH.excelYaz(kayitlar.map(function (x) { return KH.satir(x, sonuclar[x.anahtar], bankalar[x.anahtar]); }), bankaSatirlari || undefined), ad);
+    };
+    /* Karar listesi: kayıtlı sonuçlardan, karar başına bir satır ve özet sayfası; istek gitmez */
+    $('.kh-karar').onclick = async function () {
+      kaydet(await KH.kararExcel(kayitlar, sonuclar), adKarar);
+      durum('Karar listesi indirildi. Dosya başına güncel karar: ' + KH.kararSayimMetni(KH.kararSayim(kayitlar, sonuclar)) + '.');
     };
     const yaz = function (sira, x, s) {
       const li = d.createElement('li');
@@ -1383,7 +1527,7 @@
       calisiyor = false;
       dugmeler(false);
       if (durdu) durum(durdu, true);
-      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosya sorgulandı; listedeki ' + kayitlar.length + ' satırın ' + kayitliSay() + ' tanesinin sonucu hazır. "Excel\'i indir" ile alın.');
+      else durum((durdur ? 'Durduruldu: ' : 'Bitti: ') + yapilan + ' dosya sorgulandı; listedeki ' + kayitlar.length + ' satırın ' + kayitliSay() + ' tanesinin sonucu hazır. Güncel karar: ' + KH.kararSayimMetni(KH.kararSayim(kayitlar, sonuclar)) + '. "Excel\'i indir" ya da "Karar listesini indir" ile alın.');
     };
     /* Banka cevapları: seçilen aralıktaki dosyalarda bankalardan gelen haciz cevaplarını okur; sonuç ayrı depoda (bankalar) tutulur */
     $('.kh-banka').onclick = async function () {
