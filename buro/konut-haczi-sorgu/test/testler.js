@@ -313,6 +313,45 @@
   try { await KH.dosyaSorgula(taklit(tumListe).bag, { daire: 'Örnek 9. İcra Dairesi', no: '2030/1234' }); } catch (h) { kod9 = h.kod; }
   esit('Listede olmayan icra dairesi atlanır', kod9, 'ATLA');
 
+  /* ---------- Yalnız değişik iş kararı sorgusu (daha az istek) ---------- */
+  const belgeSay = function (t) { return t.gunluk.filter(function (u) { return /view_document/.test(u); }).length; };
+  const yalniz = { yalnizKarar: true };
+  const y1t = taklit(tumListe);
+  const y1 = await KH.dosyaSorgula(y1t.bag, k0, yalniz);
+  esit('Yalnız karar (tam süreç): karar ve talimat numarası tam sorgudaki gibi, kayıt işaretli', [y1.yalnizKarar, y1.ozet.adim, y1.ozet.disler[0].sonuc, y1.ozet.disler[0].kararNo, y1.ozet.talimatlar[0].dosyaNo, belgeSay(y1t), y1t.gunluk.length], [true, 7, 'ONAYLANDI', '2030/91', '2030/321', 1, 4]);
+  const y2t = taklit(tumListe.slice(0, 4));
+  const y2 = await KH.dosyaSorgula(y2t.bag, k0, yalniz);
+  esit('Yalnız karar (3. adım): tevzi formu açılmaz, dosya "karar bekleniyor" görünür', [y2.ozet.adim, y2.ozet.disler.length, belgeSay(y2t), belgeSay(t2), KH.kararSatirlari(k0, y2)[0].slice(7, 9)], [3, 0, 0, 1, ['KARAR BEKLENİYOR', 'Güncel']]);
+  const y3t = taklit(tumListe.slice(0, 7));
+  const y3 = await KH.dosyaSorgula(y3t.bag, k0, yalniz);
+  esit('Yalnız karar (6. adım): talimat yazısı açılmaz, yalnız karar okunur; Excel notunda belirtilir', [y3.ozet.adim, y3.ozet.talimatYeri, y3.ozet.disler[0].sonuc, belgeSay(y3t), belgeSay(t3), /Yalnız karar sorgulandı/.test(KH.satir(k0, y3)[23]), /Yalnız karar sorgulandı/.test(KH.satir(k0, s3)[23])], [6, '', 'ONAYLANDI', 1, 2, true, false]);
+  belgeler.k2 = await udf(kararA.replace(/2030\/77/g, '2030/400').replace(/2030\/91/g, '2030/410').replace(/14\/01\/2030/g, '10/03/2030')
+    .replace(/KARAR:\n[\s\S]*$/, 'KARAR:\n1-Haciz yapılması talep edilen adresin konut olmadığı anlaşıldığından icra müdürlüğünün konutta haciz kararının KALDIRILMASINA,\nDair KESİN olarak karar verildi.'));
+  const ikiTurListe = [uyapEvrak(E.talep, 'a'), uyapEvrak(E.yazi, 'c'), uyapEvrak(E.tevzi, 't1'), uyapEvrak(E.karar, 'k1'), uyapEvrak(yeniTalep, 'n1'), uyapEvrak(yeniYazi, 'n2'), uyapEvrak(karar2, 'k2')];
+  const y4t = taklit(ikiTurListe), f4t = taklit(ikiTurListe);
+  const y4 = await KH.dosyaSorgula(y4t.bag, k0, yalniz);
+  await KH.dosyaSorgula(f4t.bag, k0);
+  esit('Yalnız karar (iki tur): yalnız güncel turun kararı açılır, önceki turun kararı "OKUNMADI" kalır', [belgeSay(y4t), belgeSay(f4t), KH.kararSatirlari(k0, y4).map(function (r) { return r.slice(3, 9).join('|'); }), /KALDIRILDI[\s\S]*OKUNMADI/.test(KH.satir(k0, y4)[9])],
+    [1, 2, ['Örnek 5. İcra Hukuk Mahkemesi|2030/400 D.İş|2030/410|10.03.2030|KALDIRILDI|Güncel', 'Örnek 3. İcra Hukuk Mahkemesi|2030/77 D.İş|||OKUNMADI|Önceki'], true]);
+  const y5t = taklit(tumListe.concat([uyapEvrak(yeniTalep, 'n1'), uyapEvrak(yeniYazi, 'n2')]));
+  const y5 = await KH.dosyaSorgula(y5t.bag, k0, yalniz);
+  esit('Yalnız karar (yeni tur, kararı gelmemiş): hiçbir belge açılmaz; güncel satır "KARAR YOK", eski karar "OKUNMADI"', [y5.ozet.adim, belgeSay(y5t), KH.kararSatirlari(k0, y5).map(function (r) { return r[7] + ' ' + r[8]; })], [2, 0, ['KARAR YOK Güncel', 'OKUNMADI Önceki']]);
+  const y6t = taklit(tumListe.concat([uyapEvrak(gecTevzi, 't9')]));
+  const y6 = await KH.dosyaSorgula(y6t.bag, k0, yalniz);
+  esit('Yalnız karar: son karardan sonra gelen tevzi formu yine okunur (yeni tur başlamışsa güncel karar o değildir)', [y6.ozet.adim, belgeSay(y6t), y6.ozet.disler.map(function (d) { return d.esasNo + ' ' + d.sonuc; })], [3, 1, ['2030/900 KARAR BEKLENİYOR', '2030/77 OKUNMADI']]);
+  const y7 = await KH.dosyaSorgula(taklit(tumListe).bag, { daire: 'Örnek 1. İcra Dairesi', no: '2030/4321' }, yalniz);
+  esit('Yalnız karar: bulunamayan dosya işaretlenmez (tam sorgu onu yeniden aramaz)', [y7.durum, y7.yalnizKarar === undefined, KH.sorguGerekli(y7, { atla: true })], ['Dosya bulunamadı', true, false]);
+
+  esit('Kararı bekleyen dosya: tevzi edilmiş, yeni turu başlamış ya da talebi yeni atılmış dosya bekler', [KH.kararBekliyor(y2), KH.kararBekliyor(s2), KH.kararBekliyor(y5), KH.kararBekliyor(y6), KH.kararBekliyor({ ozet: KH.ozetle(bekle, {}) })], [true, true, true, true, true]);
+  esit('Kararı bekleyen dosya: kararı gelmiş, bulunamamış ya da talimatı doğrudan yazılmış dosya beklemez', [KH.kararBekliyor(y1), KH.kararBekliyor(y4), KH.kararBekliyor(s5), KH.kararBekliyor(null), KH.kararBekliyor({ ozet: KH.ozetle(dogrudan, {}) })], [false, false, false, false, false]);
+  const sg = function (s, a) { return KH.sorguGerekli(s, a); };
+  esit('Sorgu gerekli mi: kayıt yoksa ya da "yeniden sorgulama" kapalıysa her zaman', [sg(null, { atla: true }), sg(undefined, { atla: true, yalnizKarar: true }), sg(y1, {}), sg(y1, { atla: false, yalnizKarar: true })], [true, true, true, true]);
+  esit('Sorgu gerekli mi: tam sorgu yalnız karar kaydını yeniler; yalnız karar sorgusu tam kaydı yenilemez', [sg(y1, { atla: true }), sg(y1, { atla: true, yalnizKarar: true }), sg(s1, { atla: true, yalnizKarar: true }), sg(s1, { atla: true })], [true, false, false, false]);
+  esit('Sorgu gerekli mi: "kararı gelmemiş olanlar" seçiliyse yalnız bekleyenler yeniden sorgulanır', [sg(y2, { atla: true, yalnizKarar: true, bekleyen: true }), sg(y1, { atla: true, yalnizKarar: true, bekleyen: true }), sg(y2, { atla: true, yalnizKarar: true }), sg(s2, { atla: true, bekleyen: true }), sg(s1, { atla: true, bekleyen: true })], [true, false, false, true, false]);
+  const kayitli2 = {}; kayitli2[ciftli[0].anahtar] = y1; kayitli2[ciftli[1].anahtar] = y2;
+  esit('İş listesi: atlama ölçütü işlev olabilir (kararı gelmiş dosya atlanır, bekleyen ve yeni dosya kalır)', siralar(KH.isListesi(ciftli, 1, 10, function (s) { return !KH.sorguGerekli(s, { atla: true, yalnizKarar: true, bekleyen: true }); }, kayitli2)), [2, 4]);
+  esit('Karar listesi: tevzi formu okunmamış 3. adım dosyası "KARAR BEKLENİYOR" sayılır', [kSatir({ ozet: KH.ozetle(KH.surec(zincir.slice(0, 5)), {}) })[0].slice(7, 9), KH.kararSayim([kListe[0], kListe[1]], { a: y2, b: y4 })], [['KARAR BEKLENİYOR', 'Güncel'], [['KALDIRILDI', 1], ['KARAR BEKLENİYOR', 1]]]);
+
   /* ---------- Talimat dosyasını borçlu adıyla arama ---------- */
   esit('Ad ve soyad ayrımı: önce son sözcük, sonra son iki sözcük', [KH.adSoyadAyir('ÖRNEK BORÇLU'), KH.adSoyadAyir('AD İKİNCİ SOYAD'), KH.adSoyadAyir('TEK')],
     [[{ adi: 'ÖRNEK', soyadi: 'BORÇLU' }], [{ adi: 'AD İKİNCİ', soyadi: 'SOYAD' }, { adi: 'AD', soyadi: 'İKİNCİ SOYAD' }], []]);
