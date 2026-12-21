@@ -93,11 +93,31 @@
     eq(P.bestName('', 'can.ozturk89@x.test', ''), 'Can Ozturk', 'ad bulunamazsa e-postadan');
     ok(P.SKIP.test('IELTS belgesi.pdf') && P.SKIP.test('fatura.pdf'), 'CV olmayan ekler atlanır');
 
+    /* 5b) Yönetici asistanı (ilandaki aranan niteliklere göre) */
+    const yaTam = 'Nur Deneme\nnur.deneme@ornek.test 0533 444 55 66\nŞişli İstanbul\nÖrnek Üniversitesi İşletme Fakültesi 2010 - 2014\n' +
+      '2015 - 2024 Örnek Hukuk Bürosu yönetici asistanı\nGörevler: ortakların takvim ve ajanda yönetimi, toplantı organizasyonu, resmi yazışmalar, haftalık raporlama, günlük iş takibi\n' +
+      'Ön muhasebe: fatura kesimi, tahsilat ve cari hesap takibi, masraf takibi, Logo\nDuruşma ve tebligat takibi, UYAP üzerinden evrak kontrolü, vekaletname işlemleri\n' +
+      'Ekipler arası koordinasyon, seyahat organizasyonu, zaman yönetimi\nİngilizce B2\nMS Office, Excel, Outlook, Word, PowerPoint\n' +
+      'Hakkımda: düzenli, ayrıntıya dikkat eden, gizliliğe önem veren, yoğun tempoya uyumlu biriyim. Referanslar talep halinde iletilecektir.';
+    eq(P.yaSartlar(P.fold(yaTam)), [true, true, true, true, true, true], 'tam uyan CV ilanın altı şartını da karşılar');
+    const yaK = [{ idx: 0, konu: 'Yönetici Asistanı Pozisyonu Başvurusu', kimden: 'Nur Deneme <nur.deneme@ornek.test>', govde: 'CV ektedir.', ekler: [{ ad: 'cv.pdf', boy: 9000, metin: yaTam, durum: 'tamam' }] }];
+    const ya = P.adaylar(yaK)[0] || {};
+    eq(ya.kat, 'Yönetici asistanı', 'yönetici asistanı başvurusu kendi kategorisine düşer');
+    eq(ya.s, [15, 28, 25, 4, 15], 'yönetici asistanı alt puanları (eğitim, deneyim, uygunluk, dil, teknik)');
+    eq(ya.not, '', 'tüm şartlar görülünce not boş');
+    eq(P.classify('Sekreter, evrak arşiv, dosyalama', '', 'Ofis asistanı ilanı', 'cv.pdf').kat, 'Ofis elemanı', 'ofis asistanı ilanı ofis elemanında kalır');
+    eq(P.classify('Ön muhasebe, ajanda yönetimi, toplantı organizasyonu, yazışma ve raporlama', '', 'İş başvurusu', 'cv.pdf').kat, 'Yönetici asistanı', 'konu belirsizken içerik yönetici asistanlığına götürür');
+    const yaZayif = 'Can Deneme\ncan.deneme@ornek.test\nÖrnek Anadolu Lisesi\n2018 - 2023 Örnek Mağaza satış danışmanı, kasa ve müşteri karşılama\n' +
+      'Hakkımda: güler yüzlü, iletişimi güçlü, ekip çalışmasına yatkın biriyim. Referanslar talep halinde iletilecektir. Ehliyet B sınıfı. Askerlik yapıldı.';
+    const yz = P.adaylar([{ idx: 1, konu: 'Yönetici asistanı ilanı', kimden: '', govde: '', ekler: [{ ad: 'can.pdf', boy: 5000, metin: yaZayif, durum: 'tamam' }] }])[0] || {};
+    eq([yz.kat, yz.s[1], yz.s[2]], ['Yönetici asistanı', 9, 4], 'sektör ve rol dışı deneyim yarıya iner, şartsız uygunluk tabanda kalır');
+    ok(P.bant(yz.toplam) === 'Zayıf eşleşme' && /görülmeyen: hukuk bürosunda yönetici\/asistan deneyimi, temel hukuki bilgi, ön muhasebe/.test(yz.not), 'zayıf aday ve eksik ilan şartları Not\'ta');
+
     /* 6) Excel */
     a.find(x => x === st).oncelik = 'Ofis içi referans';
     const x = await G.Rapor.excel(a, { sayac: t.sayac, baslik: 'Örnek Büro' });
     const z = G.Zip.unzip(x);
-    eq([...td.decode(z.al('xl/workbook.xml')).matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]), ['Özet', 'Avukat', 'Stajyer', 'Callcenter', 'İşlemci', 'Ofis elemanı'], 'Excel sayfaları');
+    eq([...td.decode(z.al('xl/workbook.xml')).matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]), ['Özet', 'Avukat', 'Stajyer', 'Callcenter', 'İşlemci', 'Yönetici asistanı', 'Ofis elemanı'], 'Excel sayfaları');
     const s2 = td.decode(z.al('xl/worksheets/sheet2.xml'));
     ok(s2.includes('Deniz Örnek') && s2.includes('Otomatik analiz') && s2.includes('Öncelikli'), 'avukat sayfasında aday, tür ve bant');
     ok(/<c r="L2" s="5"><v>82<\/v>/.test(s2), 'toplam puan hücresi bant rengiyle');
