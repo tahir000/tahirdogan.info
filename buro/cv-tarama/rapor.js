@@ -61,6 +61,7 @@
       'Otomatik puanlanan satırlarda ad ya da kategori hatalı olabilir; kısa listeye alınacak adayların CV\'si açılarak teyit edilmelidir.',
       'Fotoğraf ya da tarama olarak gelen CV\'lerin metni okunamadı; Not sütununda işaretlidir, elle puanlanmalıdır.',
       'Kategori ataması hem başvurulan pozisyona (mail konusu) hem CV\'deki mesleki profile göre yapıldı; ikisi çelişirse mail konusu esas alındı.',
+      'Yönetici asistanı adaylarında Pozisyon Uygunluğu ilanın aranan niteliklerinden oluşur: ' + P.YA_ILAN.join('; ') + '. CV\'de görülmeyen şartlar Not sütununda yazar.',
       'Puanlar CV beyanına dayanır; diploma, ruhsat ve referans doğrulaması yapılmamıştır.',
       'Puanı 0 olan adaylarda CV eki bulunamadı ya da okunamadı; bu adaylardan CV yeniden istenmelidir.',
       'Öncelik sütunu dolu olan adaylar listenin başındadır; sebebi o sütunda yazar. Puanları değiştirilmemiştir.'

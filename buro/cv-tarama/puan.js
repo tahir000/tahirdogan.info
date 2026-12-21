@@ -1,4 +1,4 @@
-/* Adayları tekilleştirir, beş kategoriye ayırır ve 100 puanlık cetvele göre puanlar.
+/* Adayları tekilleştirir, altı kategoriye ayırır ve 100 puanlık cetvele göre puanlar.
    Kaynak: Claude ile yazılan "cv-tarama" programının score.py dosyası; kurallar aynen taşındı.
    Puan.adaylar(kayitlar) -> [{kat, ad, eposta, telefon, egitim, ozet, dosya, s:[5], toplam, manuel, not, yil, metin, ekKimligi, kaynak}] */
 (function () {
@@ -22,16 +22,35 @@
       'tahsilat uzman|tahsilat yetkilis|tahsilat sorumlus', 'süpervizör|supervisor', 'borçlu aram', 'ikna kabiliyet'],
     islemci: ['icra takip', 'işlemci', 'icra dosya', '\\buyap\\b', 'haciz', 'avukat katib|avukat yardımcıs', 'adliye takip|adliye işlem', 'icra memur',
       'icramatik', '\\byts\\b', 'icra pro|icra partner', 'sinerji', 'takip eleman|takip memur', 'icra uzman|icra sorumlu', 'yasal takip', 'tebligat', 'ilamlı|ilamsız'],
-    ofis: ['sekreter', 'asistan', 'ofis eleman|ofis çalışan|büro personel', 'idari işler', 'ön muhasebe', 'resepsiyon|karşılama|santral', 'çay|kahve servis|temizlik',
-      'yönetici asistan', 'ofis müdür|ofis yönet', 'evrak (kayıt|arşiv|düzen)', 'dosyalama', 'arşiv']
+    yonetici: ['y[öo]netici asistan|y[öo]netim asistan|executive assistant', 'idari asistan|b[üu]ro y[öo]netimi', 'ofis m[üu]d[üu]r|ofis y[öo]net|b[üu]ro m[üu]d[üu]r',
+      'ön muhasebe', 'cari (hesap|takip)', 'ajanda|takvim|randevu', 'toplantı', 'yazışma', 'raporlama', 'koordinasyon|koordine', 'organizasyon'],
+    ofis: ['sekreter', 'asistan', 'ofis eleman|ofis çalışan|büro personel', 'idari işler', 'resepsiyon|karşılama|santral', 'çay|kahve servis|temizlik',
+      'evrak (kayıt|arşiv|düzen)', 'dosyalama', 'arşiv']
   };
   for (const k in KW) KW[k] = KW[k].map(F);
+  /* Yönetici asistanı ilanının aranan nitelikleri. Her biri CV'de bir sinyalle aranır; Pozisyon uygunluğu bunlardan oluşur.
+     [kısa ad, desen]; "hukuk bürosunda yönetici/asistan deneyimi" ayrıca deneyim puanında da tartılır. */
+  const YA_SEKTOR = F('hukuk b[üu]ro|avukatl?ık (b[üu]ro|ofis)|hukuk (ofis|departman|m[üu]şavir)|law (firm|office)|adliye|icra (dairesi|takip)|noterl?i?k');
+  const YA_ROL = F('y[öo]netici asistan|y[öo]netim asistan|executive assistant|idari asistan|asistan|sekreter|ofis (m[üu]d[üu]r|y[öo]netici|sorumlu)|b[üu]ro (m[üu]d[üu]r|y[öo]netici|sorumlu)|idari i[şs]ler (sorumlu|uzman|m[üu]d[üu]r)');
+  const YA_ILAN = [
+    ['hukuk bürosunda yönetici/asistan deneyimi', null], // YA_SEKTOR ve YA_ROL birlikte
+    ['temel hukuki bilgi', F('hukuk (fak[üu]lte|b[öo]l[üu]m|lisans|eğitim|bilgi)|adalet (myo|meslek|b[öo]l[üu]m)|\\buyap\\b|dilekçe|tebligat|duruşma|dava (dosya|takip)|icra (takip|dosya)|vekaletname|noter|hukuki (yazışma|süreç|terim)')],
+    ['ön muhasebe (fatura, tahsilat, cari, masraf)', F('ön muhasebe|fatura|tahsilat|cari (hesap|takip|kart)|masraf|mutabakat|kasa (takip|işlem)|\\blogo\\b|\\bluca\\b|paraşüt|e-?fatura')],
+    ['organizasyon ve koordinasyon', F('organizasyon|koordinasyon|koordine|seyahat|etkinlik (planla|düzenle|organiz)')],
+    ['toplantı, yazışma, raporlama, iş takibi', F('toplantı|yazışma|raporlama|rapor hazırla|iş takib|günlük (iş|takip)|evrak takib|resmi yazı')],
+    ['zaman yönetimi, takvim ve iş akışı', F('zaman yönetimi|takvim|ajanda|randevu|iş akış|planlama')]
+  ];
+  const YA_SOFT = ['\\bword\\b', 'powerpoint', 'outlook', 'google (takvim|calendar|workspace|drive)', '\\bteams\\b|\\bzoom\\b', '\\blogo\\b', '\\bluca\\b', 'paraşüt', 'e-?fatura'].map(F);
+  // Hangi ilan şartları CV'de görülüyor: [true/false, ...] (YA_ILAN sırasıyla)
+  function yaSartlar(t) {
+    return YA_ILAN.map(([, p], i) => i === 0 ? YA_SEKTOR.test(t) && YA_ROL.test(t) : p.test(t));
+  }
   const SOFT = ['\\buyap\\b', '\\byts\\b', 'icramatik', 'icra ?pro', 'icra ?partner', 'sinerji', 'hansoft', 'katibim', 't-?hos', 'meşe', 'galle', 'asistan34', 'optima',
     '\\blega\\b', 'uets', '\\bsap\\b', 'netsis', 'mikro\\b', '\\bcrm\\b', 'excel', 'microsoft office|ms ?office', 'lexpera', 'jurix', 'kazanci', '\\budf\\b', 'avaya',
     'altitude', 'themis', 'makbuztek', 'icramanager', 'f klavye|on parmak'].map(F);
   const LANGS = ['ingilizce|english', 'almanca|german', 'fransızca|french', 'arapça|arabic', 'rusça', 'ispanyolca', 'italyanca', 'japonca', 'kürtçe', 'yunanca'].map(F);
-  const KATLAR = ['Avukat', 'Stajyer', 'Callcenter', 'İşlemci', 'Ofis elemanı'];
-  const CAT = { avukat: 'Avukat', stajyer: 'Stajyer', callcenter: 'Callcenter', islemci: 'İşlemci', ofis: 'Ofis elemanı' };
+  const KATLAR = ['Avukat', 'Stajyer', 'Callcenter', 'İşlemci', 'Yönetici asistanı', 'Ofis elemanı'];
+  const CAT = { avukat: 'Avukat', stajyer: 'Stajyer', callcenter: 'Callcenter', islemci: 'İşlemci', yonetici: 'Yönetici asistanı', ofis: 'Ofis elemanı' };
   const SKIP = /(fatura|UBL|tebligat|referansmektub|tanitim mektub|aday b.ro|ielts)/i;
   const FWD = /noreply|kariyer\.net|linkedin|mail delivery|postmaster/i;
   const ISIMSIZ = '(isim tespit edilemedi)';
@@ -72,7 +91,8 @@
     if (F('staj|öğrenci').test(s)) sc.stajyer += 3;
     if (F('çağr[ıi]|call ?cent|süpervizör|supervisor|tahsilat').test(s)) sc.callcenter += 4;
     if (F('işlemci|icra|haciz|takip').test(s)) sc.islemci += 4;
-    if (F('asistan|sekreter|ofis|temizlik|çay|yardımcı personel').test(s)) sc.ofis += 3;
+    if (F('y[öo]netici asistan|y[öo]netim asistan|executive assistant|idari asistan').test(s)) sc.yonetici += 6;
+    else if (F('asistan|sekreter|ofis|temizlik|çay|yardımcı personel').test(s)) sc.ofis += 3;
     if (F('avukat|meslektaş|baro').test(s)) sc.avukat += 2;
     // Sert kapılar: bunlar olmadan sınıflandırma dağılır
     if (!law) { sc.avukat = 0; sc.stajyer = Math.max(0, sc.stajyer - 4); }
@@ -88,6 +108,7 @@
   function score(text, body, kat, sc, lic, chars) {
     const t = fold(text + ' ' + body);
     if (chars < 150 && body.length < 200) return [0, 0, 0, 0, 0];
+    if (kat === 'Yönetici asistanı') return scoreYA(t, chars);
     const e = eduScore(t), y = years(t);
     let d = DENEYIM.find(([k]) => y <= k)[1];
     // "ilgili" deneyim: sektör dışı geçmiş tam puan almaz
@@ -95,13 +116,43 @@
     const key = Object.keys(CAT).find(k => CAT[k] === kat);
     let u = Math.min(25, 6 + Math.min(15, sc[key] * 2) + (F('istanbul|şişli|kağıthane|beşiktaş|mecidiyeköy|levent|kadıköy|üsküdar').test(t) ? 3 : 0));
     if (kat === 'Avukat' && lic) u = Math.min(25, u + 2);
-    const nl = hits(t, LANGS); let lv = 0;
-    for (const [p, v] of [[F('\\bc2\\b|akıcı|toles|ielts|toefl|\\byds\\b'), 3], [/\bc1\b|ileri (duzey|seviye)/, 3], [F('\\bb2\\b|iyi (derece|seviye)'), 2], [F('\\bb1\\b|orta (seviye|düzey)'), 1]])
-      if (p.test(t)) lv = Math.max(lv, v);
-    const l = Math.min(10, Math.min(5, nl * 2) + lv);
+    const l = dilPuani(t);
     let tk = Math.min(15, 2 + hits(t, SOFT) * 2);
     if (chars < 500) { tk = Math.min(tk, 7); d = Math.min(d, 14); } // beyan doğrulanamıyor
     return [e, d, u, l, tk];
+  }
+
+  function dilPuani(t) {
+    const nl = hits(t, LANGS); let lv = 0;
+    for (const [p, v] of [[F('\\bc2\\b|akıcı|toles|ielts|toefl|\\byds\\b'), 3], [/\bc1\b|ileri (duzey|seviye)/, 3], [F('\\bb2\\b|iyi (derece|seviye)'), 2], [F('\\bb1\\b|orta (seviye|düzey)'), 1]])
+      if (p.test(t)) lv = Math.max(lv, v);
+    return Math.min(10, Math.min(5, nl * 2) + lv);
+  }
+
+  /* Yönetici asistanı: ilandaki aranan niteliklere göre.
+     Eğitim: genel cetvel; hukuk, adalet, büro yönetimi/yönetici asistanlığı, muhasebe ya da işletme bölümü +1.
+     Deneyim: yıl cetveli; hukuk bürosunda yönetici/asistan rolü tam, yalnız sektör ya da yalnız rol yüzde 30 düşük, ikisi de yoksa yarı.
+     Uygunluk: taban 4, CV'de görülen her ilan şartı +3 (altı şart, en fazla 18), İstanbul ya da yakın ilçe +3.
+     Teknik: genel yazılım listesi ve ofis/muhasebe programları (Word, Outlook, PowerPoint, Logo, Luca, e-fatura vb.). */
+  function scoreYA(t, chars) {
+    let e = eduScore(t);
+    if (F('hukuk|adalet|b[üu]ro y[öo]netimi|y[öo]netici asistanl|muhasebe|işletme').test(t) && e < 20) e = Math.min(20, e + 1);
+    const y = years(t);
+    let d = DENEYIM.find(([k]) => y <= k)[1];
+    const sektor = YA_SEKTOR.test(t), rol = YA_ROL.test(t);
+    if (!(sektor && rol)) d = sektor || rol ? Math.max(3, Math.floor(d * 0.7)) : Math.max(3, Math.floor(d * 0.5));
+    const sart = yaSartlar(t).filter(Boolean).length;
+    const u = Math.min(25, 4 + sart * 3 + (F('istanbul|şişli|kağıthane|beşiktaş|mecidiyeköy|levent|kadıköy|üsküdar').test(t) ? 3 : 0));
+    const l = dilPuani(t);
+    let tk = Math.min(15, 2 + (hits(t, SOFT) + hits(t, YA_SOFT)) * 2);
+    if (chars < 500) { tk = Math.min(tk, 7); d = Math.min(d, 14); }
+    return [e, d, u, l, tk];
+  }
+
+  // İlanda olup CV'de görülmeyen şartlar (Not sütunu için)
+  function yaEksikler(metin) {
+    const v = yaSartlar(fold(metin));
+    return YA_ILAN.filter((_, i) => !v[i]).map(x => x[0]);
   }
 
   const BAD = new Set(`ozgecmis hakkimda iletisim egitim deneyim deneyimler kisisel beceri beceriler referans
@@ -234,6 +285,10 @@ burosu partner sirketi ltd tipi fatura no numarasi danismanlik holding group gru
         const d = c.durum === 'tamam' && c.chars < 150 && /\.pdf$/i.test(c.dosya) ? 'taranmis' : c.durum;
         not = DURUM_NOTU[d] || 'CV eki yok ya da okunamadı; değerlendirilemedi';
       } else if (c.durum === 'ocr') not = OCR_NOTU;
+      if (toplam > 0 && kat === 'Yönetici asistanı') {
+        const eks = yaEksikler(c.text + ' ' + c.body);
+        if (eks.length) not = (not ? not + '. ' : '') + 'İlan şartlarından CV\'de görülmeyen: ' + eks.join(', ');
+      }
       const ph = (c.text + ' ' + c.body).match(/(?:\+?90[ -]?)?\(?0?5\d{2}\)?[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}/);
       const ed = [...c.text.matchAll(/[^\n]{0,70}(?:[Üü]niversite|Fak[üu]lte|Y[üu]ksekokul|Anadolu Lisesi|Açık ?[Öö]ğretim|University|Lise)[^\n]{0,45}/g)].slice(0, 2)
         .map(x => strip(bosluk(x[0]), ' :|•-'));
@@ -262,5 +317,5 @@ burosu partner sirketi ltd tipi fatura no numarasi danismanlik holding group gru
     return t === 0 ? 'Değerlendirilemedi' : t >= 75 ? 'Öncelikli' : t >= 65 ? 'Güçlü aday' : t >= 50 ? 'Değerlendirilebilir' : 'Zayıf eşleşme';
   }
 
-  globalThis.Puan = { adaylar, bant, fold, classify, score, years, eduScore, bestName, emailOf, KATLAR, ISIMSIZ, SKIP };
+  globalThis.Puan = { adaylar, bant, fold, classify, score, years, eduScore, bestName, emailOf, yaSartlar, yaEksikler, YA_ILAN: YA_ILAN.map(x => x[0]), KATLAR, ISIMSIZ, SKIP };
 })();
