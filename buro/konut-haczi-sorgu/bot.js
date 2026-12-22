@@ -33,6 +33,7 @@
  *      (gönderen: talimat dairesi; gönderen dosya no: talimat dosya numarası)
  * Ayrı bir geçişle banka haczi (89/1) cevapları da okunur: "Bankadan Gelen Cevap Yazısı" ve "89/1 Haciz İhbarnamesi
  * Cevabı" evraklarının PDF'i (ek, .eyp paketi ya da ana evrak) portalın pdf.js'iyle metne çevrilip sınıflandırılır.
+ * Taranmış cevaplar (TIFF, JPEG, PNG, metin katmanı olmayan PDF) PNG'ye çevrilip bu bilgisayarda OCR ile okunur (ocr/).
  * Talebin kabul ya da reddi "Tensip zaptı" evrakından okunur (açıklama "Karar/Kabul" | "Karar/Red"; ek türünde talebin adı).
  * Bazı daireler talimatı mahkeme aşaması olmadan doğrudan yazar; o dosyalarda 2-4. adımlar yoktur.
  */
@@ -40,7 +41,9 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.4.0';
+  const SURUM = '1.5.0';
+  /* Botun yüklendiği klasör: tarama okuyucu (ocr/) buradan açılır */
+  const KLASOR = ((kok.document && kok.document.currentScript && kok.document.currentScript.src) || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
 
   /* ---------- Metin ve tarih ---------- */
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
@@ -886,7 +889,23 @@
       }
       return s;
     }
-    return { dosyaBul: dosyaBul, evraklar: evraklar, belgeXml: belgeXml, belgeBayt: belgeBayt, pdfMetni: pdfMetni, taraflar: taraflar, isimleAra: isimleAra, aralikAyarla: function (ms) { aralik = ms; } };
+    /* Taranmış evrak (TIFF, resim, metinsiz PDF): ocr/ klasöründeki okuyucu ilk gerektiğinde yüklenir; en çok üç sayfa okunur */
+    async function taramaOku(b) {
+      if (o.ocr) return o.ocr(b);
+      if (!kok.KhOcr) {
+        if (!kok.document || !KLASOR) throw new Error('Tarama okuyucu bu sayfada yok');
+        kok.__khOcrYol = KLASOR + 'ocr/';
+        await new Promise(function (coz, red) {
+          const s = kok.document.createElement('script');
+          s.src = KLASOR + 'ocr/ocr.js?v=' + SURUM;
+          s.onload = coz; s.onerror = function () { s.remove(); red(new Error('Tarama okuyucu yüklenemedi')); };
+          kok.document.head.appendChild(s);
+        });
+      }
+      if (o.bildir) o.bildir('(taranmış evrak OCR ile okunuyor; sayfa başına yaklaşık 5-20 sn)');
+      return kok.KhOcr.oku(b, { enCokSayfa: 3 });
+    }
+    return { taramaOku: taramaOku, dosyaBul: dosyaBul, evraklar: evraklar, belgeXml: belgeXml, belgeBayt: belgeBayt, pdfMetni: pdfMetni, taraflar: taraflar, isimleAra: isimleAra, aralikAyarla: function (ms) { aralik = ms; } };
   };
 
   /* ---------- Tek dosya ---------- */
@@ -1103,6 +1122,7 @@
    *   - ek PDF (…HacizCevap….pdf, cevap.pdf, …_signed.pdf)
    *   - ek .eyp paketi (zip; içinde ana_evrak.pdf)
    *   - ana evrakın kendisi (PDF); o durumda ekler yalnız KEP zarfıdır (E-Posta Yazısı.html, gelen_kep_gönderisi.eml)
+   * Belge tarama da olabilir (TIFF, JPEG, PNG ya da metin katmanı olmayan PDF): metni OCR ile okunur (1.5.0).
    * Ana evrak HTML ise KEP bildirimidir, cevap eklerdedir. PDF metni portalın pdf.js'iyle çıkarılır; harf aralarına
    * boşluk girdiği ("tebli ğ edilmi ş tir") ve ti/fi bitişik harflerinde i düştüğü ("işlenmiştr") için kalıplar
    * yalnız harf ve rakamdan oluşan sıkıştırılmış metinde aranır.
@@ -1128,11 +1148,11 @@
   /* Aynı bankanın birden çok cevabını eşlemek için: adın ilk dört sözcüğü */
   function bankaAnahtari(gonderen) { return buyuk(gonderen).replace(/^TEBLİGAT YAPILACAK 3\. TARAF\s*/, '').split(' ').slice(0, 4).join(' '); }
 
-  /* Cevap metninin aranacağı belgeler, sırayla: ek PDF'ler, ek .eyp paketleri, ana evrak */
+  /* Cevap metninin aranacağı belgeler, sırayla: ek PDF'ler, ek .eyp paketleri, ek TIFF'ler, ana evrak, öteki resim ekler */
   KH.bankaKaynaklari = function (evrak) {
     const ek = evrak.ekler || [];
     const sec = function (re) { return ek.filter(function (y) { return re.test(y.ad || ''); }).map(function (y) { return { evrakId: y.evrakId, ad: y.ad }; }); };
-    return sec(/\.pdf$/i).concat(sec(/\.eyp$/i), [{ evrakId: evrak.evrakId, ad: 'ana evrak' }]);
+    return sec(/\.pdf$/i).concat(sec(/\.eyp$/i)).slice(0, 4).concat(sec(/\.tiff?$/i).slice(0, 2), [{ evrakId: evrak.evrakId, ad: 'ana evrak' }], sec(/\.(jpe?g|png|bmp)$/i).slice(0, 2));
   };
   /* Banka cevabına eklenmiş, icra dairesinin kendi yazısı (UYAP'ın ürettiği banka haciz yazısı ya da ihbarname): cevap metni değildir */
   KH.kendiYazimizMi = function (m) {
@@ -1141,27 +1161,99 @@
     /* 89/1 ihbarnamesinin matbu cümleleri: bankanın cevabında geçmez */
     return /BORCU YALNIZ İCRA DAİRESİNE|ALACAK TUTARI İLE FAİZ VE GİDERLER/.test(tam);
   };
+  /* Belgenin ilk baytlarından: taranmış görüntü mü (TIFF, JPEG, PNG, BMP) */
+  function resimMi(b) {
+    const h = function (i, l) { return l.every(function (v, j) { return b[i + j] === v; }); };
+    return b.length > 26 && (h(0, [0x49, 0x49, 0x2A, 0]) || h(0, [0x4D, 0x4D, 0, 0x2A]) || h(0, [0xFF, 0xD8, 0xFF]) || h(0, [0x89, 0x50, 0x4E, 0x47]) || h(0, [0x42, 0x4D]));
+  }
+  /*
+   * Dönen: metin (metin katmanından) ve taramalar (metni olmayan PDF ve resimler, [{ ad, bayt }]). Taramalar burada
+   * okunmaz: OCR yavaştır, yalnız metin bulunamazsa ya da metinden sonuç çıkmazsa kullanılır.
+   */
   KH.bankaMetni = async function (bag, d, evrak) {
-    const denenen = [];
+    const denenen = [], taramalar = [];
     const uygun = function (m) { return String(m || '').replace(/\s/g, '').length >= 80 && !KH.kendiYazimizMi(m); };
-    for (const a of KH.bankaKaynaklari(evrak).slice(0, 4)) {
+    for (const a of KH.bankaKaynaklari(evrak)) {
       let m = '';
+      const pdfOku = async function (b, ad) {
+        let s = '';
+        try { s = await bag.pdfMetni(b); } catch (hata) { if (hata && hata.kod === 'PDFYOK') throw hata; }
+        /* KEP kapağı ('PTT KEPHS'den bir Elektronik Postanız var') metni kısa olsa da tarama değildir */
+        if (String(s || '').replace(/\s/g, '').length < 80 && !/ELEKTRON[İI]K POSTA/.test(buyuk(s))) taramalar.push({ ad: ad, bayt: b });
+        return s;
+      };
       try {
         const b = await bag.belgeBayt(d, a);
         const bas = String.fromCharCode.apply(null, b.subarray(0, 5));
-        if (bas.indexOf('%PDF') === 0) m = await bag.pdfMetni(b);
+        if (bas.indexOf('%PDF') === 0) m = await pdfOku(b, a.ad);
+        else if (resimMi(b)) taramalar.push({ ad: a.ad, bayt: b });
         else if (bas.indexOf('PK') === 0) {
           /* .eyp paketi: önce ana_evrak.pdf, sonra öteki PDF'ler (büyükten küçüğe, en çok üç belge) */
           const sira = function (x) { return /ana_?evrak/i.test(x.ad) ? 0 : 1; };
-          const pdfler = zipOku(b).filter(function (x) { return /\.pdf$/i.test(x.ad); }).sort(function (p, q) { return sira(p) - sira(q) || q.hamBoy - p.hamBoy; }).slice(0, 3);
-          for (const g of pdfler) { m = await bag.pdfMetni(await girdiBayt(g)); if (uygun(m)) break; }
+          const icerik = zipOku(b), pdfler = icerik.filter(function (x) { return /\.pdf$/i.test(x.ad); }).sort(function (p, q) { return sira(p) - sira(q) || q.hamBoy - p.hamBoy; }).slice(0, 3);
+          for (const g of pdfler) { m = await pdfOku(await girdiBayt(g), g.ad); if (uygun(m)) break; }
+          if (!uygun(m)) for (const g of icerik.filter(function (x) { return /\.(tiff?|jpe?g|png|bmp)$/i.test(x.ad); }).sort(function (p, q) { return q.hamBoy - p.hamBoy; }).slice(0, 2)) { const r = await girdiBayt(g); if (resimMi(r)) taramalar.push({ ad: g.ad, bayt: r }); }
         }
       } catch (hata) { if (hata && (DURDURAN.indexOf(hata.kod) !== -1 || hata.kod === 'PDFYOK')) throw hata; }
-      if (uygun(m)) return { metin: m, kaynak: a.ad, denenen: denenen };
+      if (uygun(m)) return { metin: m, kaynak: a.ad, denenen: denenen, taramalar: taramalar };
       denenen.push(a.ad);
     }
-    return { metin: '', kaynak: '', denenen: denenen };
+    return { metin: '', kaynak: '', denenen: denenen, taramalar: taramalar };
   };
+
+  /*
+   * Taranmış cevap. Güven eşikleri UYAP Sorgu Aracı'ndaki tarama ölçümlerinden: 80 ve üstünde metin yazı gibi
+   * değerlendirilir; 60-79'da sonuç kesin yazılmaz ("ELLE BAKIN", olası sonuç notta); altındaki sayfa okunmamış sayılır.
+   */
+  const OCR_YUKSEK = 80, OCR_ORTA = 60, OCR_SAYI = 85;
+  /* Okuyucunun yanıtından cevap metni: güveni düşük sayfalar ve icra dairesinin kendi yazısı metne girmez */
+  KH.taramaMetni = function (y) {
+    const s = ((y && y.sayfalar) || []).map(function (p) { return { metin: String(p.metin || ''), guven: +p.guven || 0, sayilar: p.sayilar || [], harf: (String(p.metin || '').match(/[A-Za-zÇĞİÖŞÜçğıöşü]/g) || []).length }; }).filter(function (p) { return p.harf >= 20; });
+    const okunan = s.filter(function (p) { return p.guven >= OCR_ORTA; }), sec = okunan.filter(function (p) { return !KH.kendiYazimizMi(p.metin); });
+    const kaynak = sec.length ? sec : s, harf = kaynak.reduce(function (t, p) { return t + p.harf; }, 0);
+    /* Satır sonunda tireyle bölünmüş sözcükler birleştirilir */
+    return { metin: sec.map(function (p) { return p.metin; }).join('\n').replace(/([A-Za-zÇĞİÖŞÜçğıöşü])[-\u2010\u2011\u2013]\n[ \t]*([a-zçğıöşü])/g, '$1$2'),
+      guven: harf ? Math.round(kaynak.reduce(function (t, p) { return t + p.guven * p.harf; }, 0) / harf) : 0,
+      sayilar: sec.reduce(function (t, p) { return t.concat(p.sayilar); }, []), kendi: !sec.length && okunan.length > 0 };
+  };
+  /* OCR metninden sonuç. Rakamı kuşkulu okunan tutar yazılmaz; tutarı tablodan gelen sonuçta "Dayanak" da rakamsız kalır */
+  KH.taramaCoz = function (t) {
+    const F = function (n) { return { kod: 'F', sonuc: KH.BANKA_SONUC.F, tutar: null, dayanak: '', notlar: [n], tarama: true, guven: t.guven }; };
+    if (t.kendi) return F('Taranmış belge icra dairesinin kendi yazısı; bankanın cevabı bulunamadı');
+    if (t.metin.replace(/\s/g, '').length < 80) return F('Evrak taranmış, yazısı OCR ile okunamadı' + (t.guven ? ' (güven %' + t.guven + ')' : ''));
+    const c = KH.bankaCoz(t.metin), tablo = /^tablo: (?!hesap yok)/.test(c.dayanak);
+    c.tarama = true; c.guven = t.guven;
+    /* Sözcükteki sayının değeri: "1.250,40TL" -> 1250.4 */
+    const deger = function (s) { return tutarSayi(String(s).replace(/[^\d.,]/g, '').replace(/[.,]+$/, '')); };
+    const saglam = function (n) { const l = t.sayilar.filter(function (x) { return deger(x[0]) === n; }); return l.length > 0 && l.every(function (x) { return +x[1] >= OCR_SAYI; }); };
+    const kuskulu = typeof c.tutar === 'number' && !saglam(c.tutar);
+    /* Tablodaki "bakiye 0", sıfırlardan biri bile kuşkulu okunduysa kesin değildir */
+    const sifirKuskulu = tablo && c.kod === 'C' && t.sayilar.some(function (x) { return /^\D*0+([.,]0+)?\D*$/.test(x[0]) && +x[1] < OCR_SAYI; });
+    if (kuskulu) { c.notlar.push('Tutar taramada net okunamadı, evraktan bakın'); c.tutar = null; if (tablo) c.dayanak = 'hesap tablosu (tarama)'; }
+    if (c.kod !== 'E' && (t.guven < OCR_YUKSEK || sifirKuskulu)) {
+      c.notlar.unshift('Olası sonuç: ' + c.sonuc + (c.dayanak ? ' (' + c.dayanak + ')' : ''));
+      Object.assign(c, { kod: 'E', sonuc: KH.BANKA_SONUC.E, tutar: null, dayanak: '' });
+    }
+    c.notlar.push('Taranmış evrak OCR ile okundu (güven %' + t.guven + '); aslıyla karşılaştırın');
+    if (c.kod === 'E') c.alinti = KH.bankaAlinti(t.metin);
+    return c;
+  };
+  /* Taramaları sırayla okur (en çok üç belge); kesin sonuç veren ilk belgede durur, yoksa en iyisini döndürür */
+  KH.taramalariCoz = async function (bag, taramalar) {
+    let en = null, hata = '';
+    const puan = function (c) { return c.kod === 'F' ? 0 : c.kod === 'E' ? 1 : 2; };
+    for (const x of taramalar.slice(0, 3)) {
+      let c;
+      try { c = KH.taramaCoz(KH.taramaMetni(await bag.taramaOku(x.bayt))); }
+      catch (h) { hata = (h && h.message) || String(h); continue; }
+      if (!en || puan(c) > puan(en)) en = c;
+      if (puan(en) === 2) break;
+    }
+    /* Okuyucu hiç çalışamadıysa taramaHatasi kalır: dosya sonraki çalıştırmada yeniden denenir */
+    return en || { kod: 'F', sonuc: KH.BANKA_SONUC.F, tutar: null, dayanak: '', notlar: ['Evrak taranmış, okunamadı: ' + hata], taramaHatasi: true };
+  };
+  /* Kayıtlı sonuçta tarama okuyucudan geçmemiş "OKUNAMADI" var mı (1.4.0 ve öncesinin kayıtları ya da okuyucunun çalışmadığı dosyalar) */
+  KH.taramaBekliyor = function (b) { return !!(b && b.cevaplar) && b.cevaplar.some(function (c) { return c.kod === 'F' && !c.tarama && !(c.belgeYok); }); };
 
   function tutarSayi(s) {
     let t = String(s === null || s === undefined ? '' : s).replace(/\s/g, '');
@@ -1379,7 +1471,10 @@
     return (i >= 0 ? t.slice(i) : t).slice(0, 320);
   };
 
-  /* Bir dosyanın banka cevapları. ayar.sonCevap (varsayılan açık): her bankanın yalnız en son cevabı okunur */
+  /*
+   * Bir dosyanın banka cevapları. ayar.sonCevap (varsayılan açık): her bankanın yalnız en son cevabı okunur.
+   * ayar.onceki: dosyanın kayıtlı sonucu; aynı bankanın aynı tarihli, okunmuş cevabı yeniden indirilmez.
+   */
   KH.bankaSorgula = async function (bag, k, ayar) {
     const r = { daire: k.daire, no: k.no, cevaplar: [], notlar: [], durum: '', toplam: 0 };
     const d = await bag.dosyaBul(k.daire, k.no);
@@ -1398,9 +1493,16 @@
     if (sec.length > tavan) { r.notlar.push(sec.length + ' cevaptan en yeni ' + tavan + ' tanesi okundu'); sec = sec.slice(0, tavan); }
     for (const e of sec) {
       const c = { banka: KH.bankaAdi(e.gonderen), tur: e.tur, tarih: tarihDuz(e.tarih) };
+      const es = ((ayar && ayar.onceki && ayar.onceki.cevaplar) || []).filter(function (x) { return x.banka === c.banka && x.tarih === c.tarih && x.tur === c.tur; });
+      if (es.length === 1 && es[0].kod !== 'F') { r.cevaplar.push(es[0]); continue; }
       const m = await KH.bankaMetni(bag, d, e);
-      if (!m.metin) Object.assign(c, { kod: 'F', sonuc: KH.BANKA_SONUC.F, tutar: null, dayanak: '', notlar: ['Yazının metni okunamadı (taranmış görüntü ya da tanınmayan biçim)'] });
-      else { Object.assign(c, KH.bankaCoz(m.metin)); if (c.kod === 'E') c.alinti = KH.bankaAlinti(m.metin); }
+      if (m.metin) { Object.assign(c, KH.bankaCoz(m.metin)); if (c.kod === 'E') c.alinti = KH.bankaAlinti(m.metin); }
+      else if (!m.taramalar.length) Object.assign(c, { kod: 'F', sonuc: KH.BANKA_SONUC.F, tutar: null, dayanak: '', notlar: ['Yazının metni okunamadı (taranmış görüntü ya da tanınmayan biçim)'], belgeYok: true });
+      /* Metin yoksa ya da metinden sonuç çıkmadıysa (cevap ekteki taramada olabilir) taramalar okunur */
+      if (m.taramalar.length && (!m.metin || c.kod === 'E')) {
+        const t = await KH.taramalariCoz(bag, m.taramalar);
+        if (!m.metin || (t.kod !== 'E' && t.kod !== 'F')) { delete c.alinti; Object.assign(c, t); }
+      }
       if (!/BANK|KATILIM|FİNANS/.test(buyuk(e.gonderen))) c.notlar = (c.notlar || []).concat(['Gönderen banka görünmüyor (üçüncü kişinin cevabı)']);
       const onceki = eski[bankaAnahtari(e.gonderen)];
       if (onceki) c.notlar = (c.notlar || []).concat(['Aynı bankanın ' + onceki.length + ' eski cevabı okunmadı (' + onceki.slice(0, 4).join(', ') + (onceki.length > 4 ? ', …' : '') + ')']);
@@ -1597,7 +1699,9 @@
     /* Banka cevapları: seçilen aralıktaki dosyalarda bankalardan gelen haciz cevaplarını okur; sonuç ayrı depoda (bankalar) tutulur */
     $('.kh-banka').onclick = async function () {
       const bas = Math.max(1, +$('.kh-bas').value || 1), adet = Math.max(1, +$('.kh-adet').value || 10);
-      const is = KH.isListesi(kayitlar, bas, adet, $('.kh-atla').checked, bankalar);
+      const atla = $('.kh-atla').checked;
+      /* Taranmış cevabı okunamamış kayıtlı dosyalar yeniden sorgulanır; öteki cevapları kayıttan alınır */
+      const is = KH.isListesi(kayitlar, bas, adet, function (b) { return atla && !!b && !KH.taramaBekliyor(b); }, bankalar);
       if (!is.length) { durum('Sorgulanacak dosya yok: seçilen aralıktaki dosyaların banka cevapları kayıtlı. Başlangıç sırasını ve dosya sayısını değiştirin ya da kutunun işaretini kaldırın.', true); return; }
       durdur = false; calisiyor = true;
       dugmeler(true); $('.kh-liste').innerHTML = '';
@@ -1610,7 +1714,7 @@
         ileti = i + '/' + is.length + ': ' + y.x.no + ' banka cevapları okunuyor…';
         durum(ileti);
         let b;
-        try { b = await KH.bankaSorgula(bag, y.x); }
+        try { b = await KH.bankaSorgula(bag, y.x, { onceki: atla ? bankalar[y.x.anahtar] : null }); }
         catch (hata) {
           if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = hata.message + '. Bot durdu; ' + (hata.kod === 'BAGLANTI' ? 'biraz sonra' : 'yeniden giriş yapıp') + ' "Banka cevaplarını sorgula" ile kaldığı yerden devam edin (sonuçlar kayıtlı).'; break; }
           if (hata.kod === 'PDFYOK') { durdu = hata.message + '.'; break; }

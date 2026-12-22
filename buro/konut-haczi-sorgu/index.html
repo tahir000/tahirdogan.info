@@ -114,7 +114,8 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <p><strong>Banka cevaplarını sorgula</strong> düğmesi, seçtiğiniz aralıktaki dosyalarda bankalardan gelen haciz cevaplarını ("Bankadan Gelen Cevap Yazısı" ve "89/1 Haciz İhbarnamesi Cevabı") okur. Aşama sorgusundan bağımsızdır: liste yüklüyse önce aşamaları sorgulamanız gerekmez.</p>
 <ol>
 <li>Dosyanın evrak listesinden banka cevaplarını ayırır. Aynı banka birden çok cevap vermişse yalnız en son cevabı okur; okunmayan eski cevapların tarihleri not sütununa yazılır. 89/1 ihbarnamesine banka dışındaki üçüncü kişilerin verdiği cevaplar da listeye girer ve notta belirtilir.</li>
-<li>Cevabın metnini bulur: önce ekteki PDF, yoksa ekteki KEP paketi (.eyp), o da yoksa ana evrak. KEP bildirimi ve e-posta zarfı gibi ekleri açmaz. Cevap başına çoğunlukla tek belge iner.</li>
+<li>Cevabın metnini bulur: önce ekteki PDF, yoksa ekteki KEP paketi (.eyp), sonra ekteki TIFF, o da yoksa ana evrak. KEP bildirimi ve e-posta zarfı gibi ekleri açmaz. Cevap başına çoğunlukla tek belge iner.</li>
+<li>Cevap taranmışsa (TIFF, JPEG, PNG ya da metni olmayan PDF) sayfaları PNG'ye çevirip OCR ile okur. Okuma bu bilgisayarda, tarayıcının içinde yapılır; evrak hiçbir yere gönderilmez. En çok üç sayfa okunur. Metni olan bir belge sonuç veriyorsa OCR çalışmaz.</li>
 <li>Metni bankaların kullandığı kalıp cümlelere ve hesap tablolarına göre sınıflandırır, varsa tutarı çıkarır.</li>
 </ol>
 <div class="tablo">
@@ -126,9 +127,18 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>HESAP VAR, BAKİYE YOK</td><td>Borçlunun hesabı var, bakiyesi sıfır.</td></tr>
 <tr><td>HESAP / HAK-ALACAK YOK</td><td>Banka borçlu adına hesap ya da hak-alacak kaydı bulunmadığını bildirmiş.</td></tr>
 <tr><td>ELLE BAKIN</td><td>Yazı bilinen kalıplara uymuyor. Not sütununda yazının ilk cümleleri bulunur.</td></tr>
-<tr><td>OKUNAMADI</td><td>Yazı taranmış görüntü ya da metni çıkarılamayan bir biçimde.</td></tr>
+<tr><td>OKUNAMADI</td><td>Yazı metni çıkarılamayan bir biçimde ya da taraması OCR ile okunamayacak kadar kötü (güven %60'ın altında).</td></tr>
 </table>
 </div>
+<h3>Taranmış cevaplar</h3>
+<ul>
+<li>Not sütununda "Taranmış evrak OCR ile okundu (güven %N)" yazar. Bu satırları evrakın aslıyla karşılaştırın.</li>
+<li>Güven %80'in altındaysa sonuç kesin yazılmaz: sonuç "ELLE BAKIN" olur, notta "Olası sonuç" yazar.</li>
+<li>Rakamı net okunamayan tutar yazılmaz; notta "Tutar taramada net okunamadı" yazar.</li>
+<li>Hesap tablosu olan taramalarda hücreler eksik okunabilir; bot tabloyu tanıyamazsa "ELLE BAKIN" yazar.</li>
+<li>Tarama okuyucu ilk taranmış evrakta siteden yüklenir (yaklaşık 10 MB); sonrası sayfa başına birkaç saniyedir.</li>
+<li>Önceki sürümle "OKUNAMADI" kaydedilmiş dosyalar, "Kayıtlı sonucu olanları yeniden sorgulama" işaretli olsa da bir kez daha sorgulanır; okunmuş öteki cevapları yeniden indirilmez.</li>
+</ul>
 <p class="not">Dosya başına iki istek ve cevap başına bir belge gider; 12 bankadan cevap gelmiş bir dosya yaklaşık bir dakika sürer. Sonuç yazının ifadesinden çıkarılır: işlem yapmadan önce olumlu görünen cevapların aslına bakın. Döviz ve altın hesaplarında tutar, tabloda yazan kur ile çarpılarak hesaplanır; notta belirtilir.</p>
 </section>
 
@@ -229,7 +239,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.4.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.5.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>
