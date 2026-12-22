@@ -261,7 +261,7 @@
       if (m) return yanit(belgeler[decodeURIComponent(m[1])] || new Uint8Array([37, 80, 68, 70]));
       return yanit({}, 404);
     };
-    return { bag: KH.baglanti({ fetch: getir, onek: '/', aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1], pdfMetni: ayar.pdfMetni }), gunluk: gunluk };
+    return { bag: KH.baglanti({ fetch: getir, onek: '/', aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1], pdfMetni: ayar.pdfMetni, ocr: ayar.ocr }), gunluk: gunluk };
   }
   const uyapEvrak = function (e, id) { return { evrakId: id, tur: e.tur, aciklama: e.aciklama, sistemeGonderildigiTarih: e.tarih, onaylandigiTarih: e.tarih, gonderenYerKisi: e.gonderen, gonderenDosyaNo: e.gonderenDosyaNo, ekEvrakListesi: e.ekler ? e.ekler.map(function (y, i) { return { evrakId: y.evrakId, sira: i + 1, ekTuru: y.ad }; }) : e.ekTurleri ? [{ evrakId: 'ek', sira: 1, ekTuru: e.ekTurleri }] : [] }; };
   const s0 = await KH.dosyaSorgula(taklit([uyapEvrak(E.talep, 'a'), uyapEvrak(tensip('11/01/2030', 'Karar/Red', hEk), 'r')]).bag, { daire: 'Örnek 1. İcra Dairesi', no: '2030/1234' });
@@ -574,6 +574,85 @@
   const bHepsi = await KH.bankaSorgula(tHepsi.bag, k0, { sonCevap: false });
   esit('Banka sorgusu: istenirse aynı bankanın eski cevapları da okunur', bHepsi.cevaplar.map(function (c) { return c.banka.split(' ')[0] + ' ' + c.kod; }), ['AKBANK B', 'TÜRKİYE A', 'TÜRKİYE D', 'KUVEYT C', 'ÖRNEK F', 'AKBANK D']);
 
+  /* ---------- Taranmış cevaplar (TIFF, resim, metinsiz PDF): okuyucunun yanıtı taklit edilir ---------- */
+  const tiff = function (ad) { return new Uint8Array([0x49, 0x49, 0x2A, 0].concat(Array.from(new TextEncoder().encode(ad + '                              ')))); };
+  const sayfaY = function (m, guven, sayilar) { return { metin: m, guven: guven, sayilar: sayilar || [] }; };
+  const YOK = ilgi + 'ÖRNEK BORÇLU adına Bankamız kayıtlarında yapılan araştırmada hak ve alacak bulunmamaktadır.';
+  const BLOKE = ilgi + 'ÖRNEK BORÇLU adına kayıtlı hesaptaki 1.250,40 TL Müdürlüğünüz adına blokeye alınmıştır.';
+  const ocrYanit = {
+    yok: [sayfaY(YOK, 91)], orta: [sayfaY(YOK, 70)], dusuk: [sayfaY(YOK, 41)], bos: [sayfaY('', 0)],
+    bloke: [sayfaY(BLOKE, 90, [['1.250,40', 93], ['2030/1234', 90]])], kuskulu: [sayfaY(BLOKE, 90, [['1.250,40', 62]])],
+    kendi: [sayfaY(pdfMetinleri.kendi, 92)], ikili: [sayfaY(pdfMetinleri.kendi, 92), sayfaY(YOK, 88)],
+    tire: [sayfaY(YOK.replace('bulunmamaktadır', 'bulunma-\nmaktadır'), 90)],
+    sifir: [sayfaY('Haciz bilgileri Bakiye Başka Haciz/Tedbir/İflas Banka Rehni bulunan hesaplar aşağıdadır ÖRNEK ŞUBE 0,00 TL YOK YOK ' + ilgi, 90, [['0,00', 55]])]
+  };
+  const ocrSayac = [];
+  const ocrTaklit = async function (b) {
+    const ad = new TextDecoder().decode(b.subarray(4)).trim().replace(/^-/, '');
+    ocrSayac.push(ad);
+    if (ad === 'bozuk') throw new Error('Tarama okuyucu yanıt vermedi');
+    return { bicim: 'tiff', sayfaSayisi: 1, sayfalar: ocrYanit[ad] };
+  };
+  Object.keys(ocrYanit).concat('bozuk').forEach(function (a) { belgeler['t_' + a] = tiff(a); });
+  const taramaSor = async function (ekler, ana, ayar, bAyar) {
+    ocrSayac.length = 0;
+    const t = taklit([bEvrak('ÖRNEK BANK ANONİM ŞİRKETİ', '16/02/2030', ana || 'zarf', ekler)], Object.assign({ pdfMetni: pdfOku, ocr: ocrTaklit }, ayar));
+    const b = await KH.bankaSorgula(t.bag, k0, bAyar);
+    return Object.assign({ okunan: ocrSayac.slice(), istek: t.gunluk.filter(function (u) { return /view_document/.test(u); }).length, hepsi: b }, b.cevaplar[0]);
+  };
+  const ek = function (id, ad) { return { evrakId: id, ad: ad }; };
+  const tr1 = await taramaSor([ek('t_yok', 'cevap.tif')]);
+  esit('Tarama: ekteki TIFF okunur ve sınıflandırılır; notta güven yazar', [tr1.kod, tr1.dayanak, tr1.notlar, tr1.okunan], ['D', 'hak ve alacak bulunmamaktadır', ['Taranmış evrak OCR ile okundu (güven %91); aslıyla karşılaştırın'], ['yok']]);
+  const tr2 = await taramaSor([ek('t_bloke', 'cevap.TIFF')]), tr3 = await taramaSor([ek('t_kuskulu', 'cevap.tif')]);
+  esit('Tarama: net okunan tutar yazılır, kuşkulu okunan yazılmaz', [tr2.kod, tr2.tutar, tr3.kod, tr3.tutar, tr3.notlar[0]], ['A', 1250.4, 'A', null, 'Tutar taramada net okunamadı, evraktan bakın']);
+  const tr4 = await taramaSor([ek('t_orta', 'cevap.tif')]), tr5 = await taramaSor([ek('t_dusuk', 'cevap.tif')]), tr6 = await taramaSor([ek('t_bos', 'cevap.tif')]);
+  esit('Tarama: orta güvende sonuç kesin yazılmaz, düşük güvende okunamadı denir', [tr4.kod, tr4.notlar[0], tr5.kod, tr5.notlar, tr6.kod, tr6.notlar],
+    ['E', 'Olası sonuç: HESAP / HAK-ALACAK YOK (hak ve alacak bulunmamaktadır)', 'F', ['Evrak taranmış, yazısı OCR ile okunamadı (güven %41)'], 'F', ['Evrak taranmış, yazısı OCR ile okunamadı']]);
+  const tr7 = await taramaSor([ek('t_kendi', 'a.tif'), ek('t_yok', 'b.tif')]), tr8 = await taramaSor([ek('t_ikili', 'a.tif')]), tr9 = await taramaSor([ek('t_kendi', 'a.tif')]);
+  esit('Tarama: icra dairesinin kendi yazısı cevap sayılmaz; öteki belge ya da sayfa okunur', [tr7.kod, tr7.okunan, tr8.kod, tr8.guven, tr9.kod, tr9.notlar], ['D', ['kendi', 'yok'], 'D', 88, 'F', ['Taranmış belge icra dairesinin kendi yazısı; bankanın cevabı bulunamadı']]);
+  esit('Tarama: satır sonunda bölünmüş sözcük birleştirilir', (await taramaSor([ek('t_tire', 'a.tif')])).kod, 'D');
+  const tr10 = await taramaSor([ek('t_sifir', 'a.tif')]);
+  esit('Tarama: tablodaki kuşkulu sıfır "bakiye yok" sayılmaz', [tr10.kod, /^Olası sonuç: HESAP VAR, BAKİYE YOK/.test(tr10.notlar[0])], ['E', true]);
+  /* Metin katmanı olan belge varsa OCR çalışmaz; metinsiz PDF, ana evrakı TIFF olan ve paketinde TIFF bulunan cevap okunur */
+  pdfMetinleri.yok = '';
+  belgeler.pTarama = pdf('yok');
+  belgeler.eypTif = new Uint8Array(await KH.zipYaz([await KH.girdiYap('cevap.tif', tiff('bloke')), await KH.girdiYap('ust.xml', '<a/>')]).arrayBuffer());
+  const tr11 = await taramaSor([ek('t_yok', 'x.tif'), ek('pGar', 'cevap.pdf')]), tr12 = await taramaSor([ek('pTarama', 'cevap.pdf')], null, { ocr: async function () { return { sayfalar: ocrYanit.yok }; } });
+  const tr13 = await taramaSor(zarfEk, 't_yok'), tr14 = await taramaSor([ek('eypTif', 'KEP.eyp')]);
+  esit('Tarama: metinli PDF varken OCR çalışmaz; metinsiz PDF, TIFF ana evrak ve paketteki TIFF okunur', [tr11.kod, tr11.okunan, tr11.istek, tr12.kod, tr13.kod, tr14.kod, tr14.tutar], ['A', [], 1, 'D', 'D', 'A', 1250.4]);
+  pdfMetinleri.kapak = "PTT KEPHS'den bir Elektronik Postanız var";
+  belgeler.pKapak = pdf('kapak');
+  const trK = await taramaSor(zarfEk, 'pKapak');
+  esit('Tarama: KEP kapağı (kısa metinli PDF) tarama sayılmaz', [trK.kod, trK.okunan, trK.belgeYok], ['F', [], true]);
+  /* Yazının metni bir şey söylemiyorsa (üst yazı) cevap ekteki taramada aranır */
+  pdfMetinleri.ust = ilgi + 'Sayın ilgili, yazınıza ilişkin cevabımız ekte taranmış olarak sunulmuştur. Bilgilerinize arz ederiz. Saygılarımızla.';
+  belgeler.pUst = pdf('ust');
+  const tr15 = await taramaSor([ek('t_yok', 'ek.tif')], 'pUst'), tr16 = await taramaSor([ek('t_dusuk', 'ek.tif')], 'pUst');
+  esit('Tarama: üst yazıdan sonuç çıkmazsa ekteki TIFF okunur; o da okunamazsa üst yazı "elle bakın" kalır', [tr15.kod, tr15.alinti === undefined, tr16.kod, tr16.notlar], ['D', true, 'E', ['Yazı bilinen kalıplara uymuyor']]);
+  /* Okuyucu çalışmazsa dosya sonraki çalıştırmada yeniden denenir; okunmuş cevap kayıttan alınır */
+  const tr17 = await taramaSor([ek('t_bozuk', 'a.tif')]);
+  esit('Tarama: okuyucu çalışmazsa okunamadı yazılır ve dosya yeniden sorgulanacaklar arasında kalır', [tr17.kod, tr17.notlar, KH.taramaBekliyor(tr17.hepsi), KH.taramaBekliyor(tr5.hepsi), KH.taramaBekliyor(tr1.hepsi), KH.taramaBekliyor(null), KH.taramaBekliyor({ cevaplar: [{ kod: 'F' }] })],
+    ['F', ['Evrak taranmış, okunamadı: Tarama okuyucu yanıt vermedi'], true, false, false, false, true]);
+  const tr18 = await taramaSor([ek('t_yok', 'a.tif')], null, null, { onceki: tr2.hepsi }), tr19 = await taramaSor([ek('t_yok', 'a.tif')], null, null, { onceki: tr17.hepsi });
+  esit('Tarama: yeniden sorguda okunmuş cevap kayıttan alınır, okunamayan yeniden indirilir', [tr18.kod, tr18.istek, tr19.kod, tr19.istek], ['A', 0, 'D', 2]);
+
+  /* Gerçek okuma: tuvale yazılan uydurma cevap TIFF yapılır, ocr/ klasöründeki okuyucuya verilir (TIFF -> PNG -> OCR) */
+  document.getElementById('ozet').textContent = 'Çalışıyor… (örnek TIFF okunuyor, ilk açılışta bir dakikayı bulabilir)';
+  const tuval = document.createElement('canvas');
+  tuval.width = 1654; tuval.height = 1100;
+  const cz = tuval.getContext('2d');
+  cz.fillStyle = '#fff'; cz.fillRect(0, 0, 1654, 1100); cz.fillStyle = '#000'; cz.font = '34px Arial, sans-serif';
+  ['ÖRNEK BANK A.Ş.', '', 'T.C. ÖRNEKKÖY 1. İCRA DAİRESİ MÜDÜRLÜĞÜNE', '', 'İlgi : 15.02.2030 tarihli ve 2030/1234 sayılı haciz ihbarnameniz.', '', 'Borçlu ÖRNEK BORÇLU adına kayıtlı vadesiz hesapta bulunan', '1.250,40 TL Müdürlüğünüz adına blokeye alınmıştır.', '', 'Bilgilerinize arz ederiz.'].forEach(function (s, i) { cz.fillText(s, 150, 150 + i * 62); });
+  const px = cz.getImageData(0, 0, 1654, 1100).data, tb = new Uint8Array(8 + 2 + 9 * 12 + 4 + 1654 * 1100), tiffDv = new DataView(tb.buffer), veriYeri = 8 + 2 + 9 * 12 + 4;
+  tb.set([0x49, 0x49, 0x2A, 0]); tiffDv.setUint32(4, 8, true); tiffDv.setUint16(8, 9, true);
+  /* genişlik, yükseklik, bit, sıkıştırma (yok), renk (0 siyah), şerit yeri, örnek sayısı, satır/şerit, şerit boyu */
+  [[256, 1654], [257, 1100], [258, 8], [259, 1], [262, 1], [273, veriYeri], [277, 1], [278, 1100], [279, 1654 * 1100]].forEach(function (g, i) { const y = 10 + i * 12; tiffDv.setUint16(y, g[0], true); tiffDv.setUint16(y + 2, 4, true); tiffDv.setUint32(y + 4, 1, true); tiffDv.setUint32(y + 8, g[1], true); });
+  for (let i = 0; i < 1654 * 1100; i++) tb[veriYeri + i] = px[i * 4];
+  belgeler.gercekTiff = tb;
+  const gt = await taramaSor([ek('gercekTiff', 'cevap.tif')], null, { ocr: undefined });
+  esit('Gerçek okuma: TIFF PNG\'ye çevrilip OCR ile okunur, sonuç ve tutar çıkar', [gt.kod, gt.tutar, gt.guven >= 80], ['A', 1250.4, true]);
+  if (window.KhOcr) window.KhOcr.kapat();
+
   const ol = document.getElementById('sonuc');
   let hata = 0;
   sonuc.forEach(function (s) {
@@ -585,7 +664,9 @@
   });
   document.getElementById('ozet').textContent = hata ? hata + ' test başarısız' : sonuc.length + ' testin hepsi geçti';
   document.getElementById('ozet').className = hata ? 'hata' : 'ok';
+  window.__bitti = true;
 })().catch(function (h) {
   document.getElementById('ozet').textContent = 'Testler çalışırken hata: ' + (h && h.message);
   document.getElementById('ozet').className = 'hata';
+  window.__bitti = true;
 });
