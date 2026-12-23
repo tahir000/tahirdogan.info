@@ -30,15 +30,15 @@
   for (const k in KW) KW[k] = KW[k].map(F);
   /* Yönetici asistanı ilanının aranan nitelikleri. Her biri CV'de bir sinyalle aranır; Pozisyon uygunluğu bunlardan oluşur.
      [kısa ad, desen]; "hukuk bürosunda yönetici/asistan deneyimi" ayrıca deneyim puanında da tartılır. */
-  const YA_SEKTOR = F('hukuk b[üu]ro|avukatl?ık (b[üu]ro|ofis)|hukuk (ofis|departman|m[üu]şavir)|law (firm|office)|adliye|icra (dairesi|takip)|noterl?i?k');
-  const YA_ROL = F('y[öo]netici asistan|y[öo]netim asistan|executive assistant|idari asistan|asistan|sekreter|ofis (m[üu]d[üu]r|y[öo]netici|sorumlu)|b[üu]ro (m[üu]d[üu]r|y[öo]netici|sorumlu)|idari i[şs]ler (sorumlu|uzman|m[üu]d[üu]r)');
+  const YA_SEKTOR = F('hukuk b[üu]ro|avukatl?ık (b[üu]ro|ofis)|hukuk (ofis|departman|m[üu]şavir)|law (firm|office)|legal (department|office|assistant|secretary)|adliye|icra (dairesi|takip)|noterl?i?k');
+  const YA_ROL = F('y[öo]netici asistan|y[öo]netim asistan|executive assistant|idari asistan|asistan|sekreter|assistant|secretary|office manager|administrative|ofis (m[üu]d[üu]r|y[öo]netici|sorumlu)|b[üu]ro (m[üu]d[üu]r|y[öo]netici|sorumlu)|idari i[şs]ler (sorumlu|uzman|m[üu]d[üu]r)');
   const YA_ILAN = [
     ['hukuk bürosunda yönetici/asistan deneyimi', null], // YA_SEKTOR ve YA_ROL birlikte
-    ['temel hukuki bilgi', F('hukuk (fak[üu]lte|b[öo]l[üu]m|lisans|eğitim|bilgi)|adalet (myo|meslek|b[öo]l[üu]m)|\\buyap\\b|dilekçe|tebligat|duruşma|dava (dosya|takip)|icra (takip|dosya)|vekaletname|noter|hukuki (yazışma|süreç|terim)')],
-    ['ön muhasebe (fatura, tahsilat, cari, masraf)', F('ön muhasebe|fatura|tahsilat|cari (hesap|takip|kart)|masraf|mutabakat|kasa (takip|işlem)|\\blogo\\b|\\bluca\\b|paraşüt|e-?fatura')],
-    ['organizasyon ve koordinasyon', F('organizasyon|koordinasyon|koordine|seyahat|etkinlik (planla|düzenle|organiz)')],
-    ['toplantı, yazışma, raporlama, iş takibi', F('toplantı|yazışma|raporlama|rapor hazırla|iş takib|günlük (iş|takip)|evrak takib|resmi yazı')],
-    ['zaman yönetimi, takvim ve iş akışı', F('zaman yönetimi|takvim|ajanda|randevu|iş akış|planlama')]
+    ['temel hukuki bilgi', F('hukuk (fak[üu]lte|b[öo]l[üu]m|lisans|eğitim|bilgi)|adalet (myo|meslek|b[öo]l[üu]m)|\\buyap\\b|dilekçe|tebligat|duruşma|dava (dosya|takip)|icra (takip|dosya)|vekaletname|noter|hukuki (yazışma|süreç|terim)|faculty of law|legal (document|process|correspond|research|support)|litigation|paralegal')],
+    ['ön muhasebe (fatura, tahsilat, cari, masraf)', F('ön muhasebe|fatura|tahsilat|cari (hesap|takip|kart)|masraf|mutabakat|kasa (takip|işlem)|\\blogo\\b|\\bluca\\b|paraşüt|e-?fatura|invoic|bookkeeping|accounting|expense|petty cash')],
+    ['organizasyon ve koordinasyon', F('organizasyon|koordinasyon|koordine|seyahat|etkinlik (planla|düzenle|organiz)|organi[sz]ation|coordinat|travel|event (plan|manage|organi)')],
+    ['toplantı, yazışma, raporlama, iş takibi', F('toplantı|yazışma|raporlama|rapor hazırla|iş takib|günlük (iş|takip)|evrak takib|resmi yazı|meeting|correspondence|reporting|reports|follow.?up|minutes')],
+    ['zaman yönetimi, takvim ve iş akışı', F('zaman yönetimi|takvim|ajanda|randevu|iş akış|planlama|calendar|schedul|time management|agenda|workflow|diary')]
   ];
   const YA_SOFT = ['\\bword\\b', 'powerpoint', 'outlook', 'google (takvim|calendar|workspace|drive)', '\\bteams\\b|\\bzoom\\b', '\\blogo\\b', '\\bluca\\b', 'paraşüt', 'e-?fatura'].map(F);
   // Hangi ilan şartları CV'de görülüyor: [true/false, ...] (YA_ILAN sırasıyla)
@@ -58,14 +58,37 @@
 
   const hits = (t, ps) => ps.reduce((n, p) => n + (p.test(t) ? 1 : 0), 0);
 
+  /* Deneyim yılı. "2018 - 2021", "Mart 2018 - Aralık 2021", "09.2006 – 09.2009", "Jan 2020 - Present", "Eylül 2025 - Hala" okunur.
+     Çakışan aralıklar bir kez sayılır; yakınında okul geçen (ya da eğitim, sertifika başlığı altındaki) aralıklar deneyim değildir.
+     "15 yılı aşkın deneyim" gibi beyanlar da dikkate alınır; büyük olan alınır. t: fold edilmiş, satırları korunmuş metin. */
+  const AYLAR = { oca: 1, jan: 1, sub: 2, feb: 2, mar: 3, nis: 4, apr: 4, may: 5, haz: 6, jun: 6, tem: 7, jul: 7, agu: 8, aug: 8, eyl: 9, sep: 9, eki: 10, oct: 10, kas: 11, nov: 11, ara: 12, dec: 12 };
+  const AY = '(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik|january|february|march|april|may|june|july|august|september|october|november|december|oca|sub|mar|nis|haz|tem|agu|eyl|eki|kas|ara|jan|feb|apr|jun|jul|aug|sept?|oct|nov|dec)';
+  const TARIH = `(?:${AY}\\.?,?\\s*[/']?\\s*|(?:\\d{1,2}\\s*[./]\\s*)?(\\d{1,2})\\s*[./-]\\s*)?((?:19[7-9]|20[0-2])\\d)`;
+  const ARALIK = new RegExp(`(?:^|[^\\d])${TARIH}\\s*(?:-|–|—|−|/|→|➔|➝|>|\\bto\\b|\\bila\\b|\\bbitis tarihi:?|\\btarihinden\\b)\\s*(?:${TARIH}(?!\\d)|(hal[ae]n?|gunumuz|devam|present|current|bugun|su ?an|now|today|ongoing|guncel))`, 'g');
+  const OKUL = /universite|university|\blise|high school|fakulte|faculty|yuksek ?okul|\bmyo\b|on ?lisans|\blisans|bachelor|associate degree|\bmba\b|college|kolej|\bgpa\b|\bgno\b|mezun|diploma|ogretim|\bokulu?\b|bolumu|school/;
+  const ISYERI = /asistan|assistant|sekreter|secretary|mudur|manager|uzman|specialist|sorumlu|officer|memur|eleman|personel|danisman|consult|koordinat|coordinat|stajyer|\bintern\b|temsilci|representative|buro|\bltd|\ba\.? ?s\.|\bsti\b|holding|sirket|company|\binc\b|\bbank|muhasebe|account|operator|yonetici|direktor|director|avukat|lawyer|garson|kasiyer|\bsatis|\bsales|zamanli|full.?time|part.?time|freelance|engineer|muhendis|ogretmen|teacher|editor|otel|hotel|hostes|resepsiyon|tercuman|translator|lead\b|executive/;
+  const BAS_OKUL = /^\W*(egitim|education|ogrenim|akademik|sertifika|certif|kurs|courses|seminer|training|egitim ve sertifika)/, BAS_IS = /^\W*(is deneyim|is tecrube|deneyim|work|professional exp|experience|employment|kariyer|calisma|is gecmis|mesleki|profesyonel deneyim|tecrube)/;
+  const ATLA = /askerlik|military|sertifika|certificate|\bkurs|seminer|dogum|referans/;
+  // Ayraçsız yan yana ya da alt alta iki aylı tarih, "2019 May - October 2019" ve "2018 Ağustos'tan bu yana" önce ortak biçime çevrilir
+  const AYLI = `(?:${AY.replace('(', '(?:')}\\.?,?\\s*[/']?\\s*|\\d{1,2}\\s*[./]\\s*)(?:19[7-9]|20[0-2])\\d`;
+  const YANYANA = new RegExp(`(^|\\n)([ \\t•·|(]*${AYLI})[ \\t]*\\n?[ \\t]*(${AYLI})(?=[\\s)|,]|$)`, 'g'), TERS = new RegExp(`\\b((?:19[7-9]|20[0-2])\\d) ${AY}\\b(?!\\.?\\s*(?:19|20)\\d\\d)`, 'g'), BUYANA = new RegExp(`(${AYLI}|(?:19[7-9]|20[0-2])\\d)[^\\n]{0,24}?(?:bu yana|beri\\b)`, 'g');
   function years(t) {
-    let tot = 0;
-    for (const m of t.matchAll(/\b(19[89]\d|20[0-2]\d)\s*[-–—/]\s*(19[89]\d|20[0-2]\d|halen|h[âa]len|g[üu]n[üu]m[üu]z|devam|present)\b/g)) {
-      const y2 = /^\d+$/.test(m[2]) ? +m[2] : BU_YIL; const d = y2 - +m[1];
-      if (d > 0 && d <= 30) tot += d;
+    t = t.replace(TERS, '$2 $1').replace(YANYANA, '$1$2 - $3').replace(BUYANA, '$1 - halen');
+    const satir = t.split('\n'), bas = []; let p = 0; for (const s of satir) { bas.push(p); p += s.length + 1; }
+    const bolum = []; let b = ''; for (const s of satir) { if (s.trim().split(/\s+/).length <= 5) { if (BAS_IS.test(s)) b = 'is'; else if (BAS_OKUL.test(s)) b = 'okul'; } bolum.push(b); }
+    const dolu = new Set(), simdi = new Date(), su = simdi.getFullYear() * 12 + simdi.getMonth();
+    for (const m of t.matchAll(ARALIK)) {
+      const ay = (ad, no) => ad ? AYLAR[ad.slice(0, 3)] : no && +no >= 1 && +no <= 12 ? +no : 0;
+      const a1 = ay(m[1], m[2]), a2 = ay(m[4], m[5]), ilk = +m[3] * 12 + (a1 || 1) - 1, son = m[7] ? su + 1 : +m[6] * 12 + (a2 ? a2 : a1 ? 6 : 0);
+      const bit = m[7] || son > ilk ? Math.min(son, su + 1) : ilk + 6; if (bit <= ilk || bit - ilk > 540) continue;
+      const yer = m.index + (m[0].length - m[0].trimStart().length) + 1; let n = 0; while (n + 1 < bas.length && bas[n + 1] <= yer) n++;
+      const uzak = re => { for (let d = 0; d <= 3; d++) if (re.test(satir[n - d] || '') || re.test(satir[n + d] || '')) return d; return 9; };
+      if (ATLA.test(satir[n])) continue; const o = uzak(OKUL), i = uzak(ISYERI);
+      if (o < i || (o === i && bolum[n] === 'okul')) continue;
+      for (let x = ilk; x < bit; x++) dolu.add(x);
     }
-    const ms = [...t.matchAll(/(\d{1,2})\s*\+?\s*(?:yıl|yil|sene|year)/g)].map(m => +m[1]).filter(x => x > 0 && x <= 40);
-    return Math.min(35, Math.max(tot, ms.length ? Math.max(...ms) : 0));
+    let beyan = 0; for (const m of t.matchAll(/(?<![\d.,/-])(\d{1,2})\s*\+?\s*(?:yil|sene|year)/g)) if (+m[1] <= 40 && /deneyim|tecrube|experience|sektor|suredir|yildir|askin|calis|gorev/.test(t.slice(Math.max(0, m.index - 45), m.index + 60))) beyan = Math.max(beyan, +m[1]);
+    return Math.min(45, Math.max(Math.round(dolu.size / 12), beyan));
   }
 
   function eduScore(t) {

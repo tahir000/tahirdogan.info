@@ -118,14 +118,19 @@
     }
     const fc = +((dict.match(/\/FirstChar\s+(\d+)/) || [])[1] || 0);
     const wa = dizi(objs, dict, 'Widths'); const arr = wa ? (wa.match(/[-+]?[\d.]+/g) || []).map(Number) : [];
-    return c => { const w = arr[c - fc]; return w != null && w > 0 ? w : 500; };
+    // Type3 yazı tipinde genişlik kendi matrisiyle ölçülür (Chrome'un ürettiği PDF'ler)
+    const fm = /\/Subtype\s*\/Type3/.test(dict) && dict.match(/\/FontMatrix\s*\[\s*([-\d.eE]+)/), kat = fm ? Math.abs(parseFloat(fm[1])) * 1000 || 1 : 1;
+    return c => { const w = arr[c - fc]; return w != null && w > 0 ? w * kat : 500; };
   }
+  // Mac'te hazırlanmış PDF'ler: MacRoman kod sayfası (0x9A ö, 0xF5 ı, 0x86 Ü ...)
+  const macCoz = new TextDecoder('macintosh'), macChar = b => macCoz.decode(Uint8Array.of(b));
+  const macMi = (objs, dict) => { if (/MacRomanEncoding/.test(dict)) return true; const r = getRef(dict, 'Encoding'); return !!(r && objs[r] && /MacRomanEncoding/.test(objs[r].dict)); };
   function fontInfo(objs, num) {
     const o = objs[num]; if (!o) return { codeLen: 1, map: null, w: () => 500 };
     const tu = getRef(o.dict, 'ToUnicode');
     let cm = null; if (tu) { const d = streamData(objs[tu]); if (d) cm = parseCMap(latin1(d)); }
     if (!cm) { const f = farklar(objs, o.dict); if (f) cm = { map: f, codeLen: 1 }; }
-    return { codeLen: /Identity-H/.test(o.dict) ? 2 : (cm ? cm.codeLen : 1), map: cm ? cm.map : null, w: genislikler(objs, o.dict) };
+    return { codeLen: /Identity-H/.test(o.dict) ? 2 : (cm ? cm.codeLen : 1), map: cm ? cm.map : null, mac: macMi(objs, o.dict), w: genislikler(objs, o.dict) };
   }
   const ESC = { n: 10, r: 13, t: 9, b: 8, f: 12, '(': 40, ')': 41, '\\': 92 };
   function parseLiteral(s, i) {
@@ -151,6 +156,7 @@
     return fonts;
   }
   // res: kaynak sözlüğü (Font, XObject); form XObject'lerin (Do) içine derinlik sınırıyla iner
+  let doSayisi = 0;
   function runContent(data, res, objs, ctm0, derinlik) {
     const fonts = fontlar(objs, res);
     const s = latin1(data); const items = []; const stack = [];
@@ -164,7 +170,7 @@
       const m0 = mul(tm, ctm); const adim = font.codeLen === 2 ? 2 : 1; let str = '', d = 0;
       for (let k = 0; k + adim - 1 < b.length; k += adim) {
         const c = adim === 2 ? (b[k] << 8) | b[k + 1] : b[k];
-        str += font.map && font.map[c] != null ? font.map[c] : (adim === 2 ? '' : winChar(c));
+        str += font.map && font.map[c] != null ? font.map[c] : (adim === 2 ? '' : font.mac ? macChar(c) : winChar(c));
         d += (font.w(c) / 1000) * fs + Tc + (adim === 1 && c === 32 ? Tw : 0);
       }
       ilerle(d * Th);
@@ -176,7 +182,7 @@
       if (/\s/.test(c)) { i++; continue; }
       if (c === '%') { while (i < s.length && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
       if (c === '(') { const r = parseLiteral(s, i); stack.push({ t: 'str', b: r.bytes }); i = r.next; continue; }
-      if (c === '<' && s[i + 1] !== '<') { const e = s.indexOf('>', i); stack.push({ t: 'str', b: hexToBytes(s.slice(i + 1, e)) }); i = e + 1; continue; }
+      if (c === '<' && s[i + 1] !== '<') { const e = s.indexOf('>', i); if (e < 0) break; stack.push({ t: 'str', b: hexToBytes(s.slice(i + 1, e)) }); i = e + 1; continue; }
       if (c === '<' && s[i + 1] === '<') { const e = s.indexOf('>>', i); i = e < 0 ? s.length : e + 2; continue; }
       if (c === '[') { stack.push({ t: 'mark' }); i++; continue; }
       if (c === ']') { const arr = []; while (stack.length && stack[stack.length - 1].t !== 'mark') arr.unshift(stack.pop()); stack.pop(); stack.push({ t: 'arr', v: arr }); i++; continue; }
@@ -206,7 +212,7 @@
         case 'TJ': { const a = stack.pop(); if (a && a.t === 'arr') for (const el of a.v) { if (el.t === 'str') goster(el.b); else if (el.t === 'num') ilerle(-el.v / 1000 * fs * Th); } stack.length = 0; break; }
         case 'Do': {
           const a = stack.pop(); stack.length = 0;
-          if (!a || a.t !== 'name' || (derinlik || 0) > 6) break;
+          if (!a || a.t !== 'name' || (derinlik || 0) > 6 || ++doSayisi > 3000) break; // iç içe kendini çağıran çizimler sonsuza gitmesin
           const xd = resolveDict(objs, res, 'XObject'); const r = xd.match(new RegExp('/' + a.v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+(\\d+)\\s+\\d+\\s+R'));
           const xo = r && objs[+r[1]]; if (!xo || !/\/Subtype\s*\/Form/.test(xo.dict)) break;
           const mm = xo.dict.match(/\/Matrix\s*\[([^\]]*)\]/); const mat = mm ? mm[1].trim().split(/\s+/).map(Number) : [1, 0, 0, 1, 0, 0];
@@ -237,6 +243,7 @@
     return dict.slice(i, j + 1);
   }
   function extract(buf) {
+    doSayisi = 0;
     const objs = parseObjects(buf); const res = [];
     pageList(objs).forEach((p, pi) => {
       const kaynak = resolveDict(objs, p.dict, 'Resources');

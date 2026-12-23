@@ -68,8 +68,8 @@
     eq(av.kat, 'Avukat', 'ruhsatlı hukukçu avukat');
     eq(av.eposta, 'deniz.ornek@ornek.test', 'e-posta CV\'den');
     eq(av.telefon, '0532 111 22 33', 'telefon CV\'den');
-    eq(av.s, [16, 26, 25, 5, 10], 'avukat alt puanları (eğitim, deneyim, uygunluk, dil, teknik)');
-    eq(P.bant(av.toplam), 'Öncelikli', '82 puan öncelikli bant');
+    eq(av.s, [16, 24, 25, 5, 10], 'avukat alt puanları (eğitim, deneyim, uygunluk, dil, teknik)');
+    eq(P.bant(av.toplam), 'Öncelikli', '80 puan öncelikli bant');
     const st = bul('Ayşe Taslak');
     eq(st.kat, 'Stajyer', 'hukuk öğrencisi stajyer');
     ok(st.toplam > 0 && st.toplam < av.toplam, 'stajyer puanı avukattan düşük');
@@ -88,6 +88,13 @@
     eq(P.classify('Hukuk fakültesi mezunu, baro levhasına kayıtlı', '', 'İcra takip elemanı ilanı', 'cv.pdf').kat, 'Avukat', 'ruhsat kanıtı avukata götürür');
     eq(P.classify('Çağrı merkezi deneyimi', '', 'Avukat ilanı', 'cv.pdf').kat !== 'Avukat', true, 'hukuk fakültesi yoksa avukat olamaz');
     eq(P.years(P.fold('2015 - 2018 A şirketi, 2020 - 2022 B şirketi')), 5, 'tarih aralıkları toplanır');
+    const yil = m => P.years(P.fold(m));
+    eq([yil('Hukuk Asistanı\nMart 2018 - Aralık 2021'), yil('Satış Uzmanı\n09.2006 – 09.2009'), yil('Assistant\nJan 2015 - Dec 2019'), yil('Sekreter\neylül/2003 - ağustos/2009')], [4, 3, 5, 6], 'ay içeren tarihler okunur');
+    eq(yil('Asistan A Ltd\n2015 - 2020\n\n\n\nMuhasebe B Ltd\n2018 - 2022'), 7, 'çakışan işler bir kez sayılır');
+    eq(yil('İş Deneyimi\nAsistan, Örnek A.Ş.\nMart 2020 - Mart 2023\n\n\n\nEğitim\nÖrnek Üniversitesi\nEylül 2010 - Haziran 2014'), 3, 'okul yılları deneyim sayılmaz');
+    eq(yil('2019 yılından itibaren icra takibi'), 0, '"2019 yılından" 19 yıl diye okunmaz');
+    eq(yil('15 yılı aşkın deneyim'), 15, 'yıl beyanı okunur');
+    ok(yil('Yönetici Asistanı\nEylül 2022 - Hala çalışıyorum') >= 4, '"Hala" bugüne kadar sayılır');
     eq(P.bestName('ÖZGEÇMİŞ\nAHMET YILMAZ\nİletişim', 'ahmet.yilmaz@x.test', ''), 'Ahmet Yilmaz', 'büyük harfli ad satırı, e-posta ile eşleşir');
     eq(P.bestName('Ad Soyad: Elif Kaya\n', '', ''), 'Elif Kaya', '"Ad Soyad:" alanı');
     eq(P.bestName('', 'can.ozturk89@x.test', ''), 'Can Ozturk', 'ad bulunamazsa e-postadan');
@@ -103,7 +110,7 @@
     const yaK = [{ idx: 0, konu: 'Yönetici Asistanı Pozisyonu Başvurusu', kimden: 'Nur Deneme <nur.deneme@ornek.test>', govde: 'CV ektedir.', ekler: [{ ad: 'cv.pdf', boy: 9000, metin: yaTam, durum: 'tamam' }] }];
     const ya = P.adaylar(yaK)[0] || {};
     eq(ya.kat, 'Yönetici asistanı', 'yönetici asistanı başvurusu kendi kategorisine düşer');
-    eq(ya.s, [15, 28, 25, 4, 15], 'yönetici asistanı alt puanları (eğitim, deneyim, uygunluk, dil, teknik)');
+    eq(ya.s, [15, 24, 25, 4, 15], 'yönetici asistanı alt puanları (eğitim, deneyim, uygunluk, dil, teknik)');
     eq(ya.not, '', 'tüm şartlar görülünce not boş');
     eq(P.classify('Sekreter, evrak arşiv, dosyalama', '', 'Ofis asistanı ilanı', 'cv.pdf').kat, 'Ofis elemanı', 'ofis asistanı ilanı ofis elemanında kalır');
     eq(P.classify('Ön muhasebe, ajanda yönetimi, toplantı organizasyonu, yazışma ve raporlama', '', 'İş başvurusu', 'cv.pdf').kat, 'Yönetici asistanı', 'konu belirsizken içerik yönetici asistanlığına götürür');
@@ -120,7 +127,7 @@
     eq([...td.decode(z.al('xl/workbook.xml')).matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]), ['Özet', 'Avukat', 'Stajyer', 'Callcenter', 'İşlemci', 'Yönetici asistanı', 'Ofis elemanı'], 'Excel sayfaları');
     const s2 = td.decode(z.al('xl/worksheets/sheet2.xml'));
     ok(s2.includes('Deniz Örnek') && s2.includes('Otomatik analiz') && s2.includes('Öncelikli'), 'avukat sayfasında aday, tür ve bant');
-    ok(/<c r="L2" s="5"><v>82<\/v>/.test(s2), 'toplam puan hücresi bant rengiyle');
+    ok(/<c r="L2" s="5"><v>80<\/v>/.test(s2), 'toplam puan hücresi bant rengiyle');
     ok(td.decode(z.al('xl/worksheets/sheet3.xml')).includes('Ofis içi referans'), 'öncelik sebebi Excel\'de görünür');
     ok(td.decode(z.al('xl/worksheets/sheet1.xml')).includes('Örnek Büro: CV Değerlendirme Raporu'), 'özet başlığı');
     const yeniden = [{ ...av, oncelik: '' }, { ...av, ad: 'B', toplam: 10, oncelik: 'Referans' }];
