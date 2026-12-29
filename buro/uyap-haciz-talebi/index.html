@@ -52,7 +52,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li><strong>Bu araç UYAP'a gerçek haciz talebi gönderir. Gönderilen talep geri alınamaz.</strong> Talep, İmza Pro'da oturumu açık olan avukatın e-imzasıyla gider; listeyi başlatmadan önce avukat onaylamalıdır.</li>
 <li><strong>Erişim engeli riski vardır.</strong> Avukat Portal sözleşmesinin 4. maddesi robot yazılımla işlem yapmayı yasaklar; UYAP'ın 08.10.2026 duyurusu otomatik ve yoğun kullanımda erişimin kesileceğini söyler. Hiçbir bekleme ayarı engellenmeyeceğinizin güvencesi değildir. Araç otomasyonu gizlemez; engel ya da güvenlik doğrulaması görünce durur ve kendiliğinden yeniden başlamaz.</li>
-<li><strong>Gerçek gönderimle henüz doğrulanmadı.</strong> İstek biçimleri portalın ekran kodundan okundu ve sahte portalla denendi. Bu yüzden araç, ilk araç haczinden ve ilk taşınmaz haczinden sonra durur ve kontrol ister. İlk kullanımda bir iki dosyalık bir listeyle başlayın.</li>
+<li><strong>Gönderim adımı gerçek oturumda henüz doğrulanmadı.</strong> Evrak hazırlama adımı portalın ürettiği gerçek talep evraklarıyla sınandı (0.1.3), gönderim sahte portalla denendi. Bu yüzden araç, ilk araç haczinden ve ilk taşınmaz haczinden sonra durur ve kontrol ister. İlk kullanımda önce "Yalnız dene"ye basın.</li>
 </ul>
 </section>
 
@@ -70,6 +70,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>İmza Pro'ya girin, UYAP Avukat ana sayfası açılsın. Araç UYAP'ın kendi adresinde (avukat.uyap.gov.tr) çalışmaz: talebi imzalayan e-imza İmza Pro sunucusundadır.</li>
 <li>Yer imleri çubuğundaki <strong>UYAP Haciz Talebi</strong>'ne tıklayın. Sol altta panel açılır. Yer imine tıklamak hiçbir şey göndermez.</li>
 <li>Haciz listesi Excel'ini seçin.</li>
+<li><strong>Yalnız dene</strong>'ye basın. Araç her dosyayı gerçek UYAP'ta gönderime kadar hazırlar, <strong>hiçbir talep göndermez</strong>; hangi araç ve taşınmazların isteneceğini, masrafı ve engelleri yazar. Dosya başına bir iki ücretsiz sorgu hakkı kullanır; iki saat içinde aynı sekmede gönderirseniz sorgu yinelenmez.</li>
 <li><strong>Başlat</strong>'a basın. Araç kaç dosyaya ne gönderileceğini yazıp onay ister.</li>
 <li>İlk talepten sonra durur. UYAP'ta o dosyanın Evrak sekmesinden talebi açın; dosya, borçlu ve mallar doğruysa <strong>Kontrol ettim, sürdür</strong>'e basın. Aynı kontrol öteki mal türünün ilk talebinde bir kez daha istenir.</li>
 <li>Kalan dosyalar otomatik gider. Günlük sınır dolunca durur; ertesi gün İmza Pro'ya girip yer imine tıklayın ve <strong>Sürdür</strong>'e basın.</li>
@@ -91,6 +92,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>Gönderilsin mi</td><td>EVET ya da HAYIR</td><td>EVET</td></tr>
 </table>
 </div>
+<p>Son yüklenen liste geçerlidir: önceki listeden bekleyen ve yenisinde EVET olmayan dosyalar sıradan çıkar. Aynı dosyada birden çok borçlu için talep gönderilecekse her borçlu ayrı satır olur.</p>
 <p class="not">Plaka, ada ve parsel listeden alınmaz. Araç, göndermeden hemen önce EGM ve TAKBİS'i sorgular ve o anda borçlunun üzerinde görünen malları ister.</p>
 </section>
 
@@ -98,7 +100,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <h2>Her dosyada göndermeden önce bakılanlar</h2>
 <ul>
 <li>Dosya açık mı, borçlu listedekiyle aynı mı, takip o borçlu için kesinleşmiş mi.</li>
-<li>Dosyada aynı tür mal için haciz şerhi evrakı var mı; son 30 günde aynı tür mal için talep gönderilmiş mi.</li>
+<li>Dosyada aynı tür mal için haciz şerhi evrakı var mı; son 30 günde aynı borçlunun aynı tür malı için talep gönderilmiş mi. Şerh evrakı borçluyu yazmaz: çok borçlu dosyada kimin olduğu belli değilse araç göndermez, elle bakmanızı ister.</li>
 <li>Ücretsiz sorgu hakkı yetiyor mu. Yetmiyorsa ücretli sorgu yapmaz, dosyayı ertesi güne bırakır.</li>
 <li>Talebin masrafı panelde yazılan sınırı aşıyor mu. Aşıyorsa göndermeden durur. Masraf İmza Pro bakiyesinden kesilir; sınır 0 TL gelir.</li>
 <li>UYAP'ın ürettiği talep evrakındaki dosya numarası, borçlu, araç sayısı, ada ve parsel istenenle aynı mı. Değilse göndermez.</li>
@@ -127,6 +129,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <div class="tablo">
 <table>
 <tr><th>Sonuç</th><th>Anlamı</th></tr>
+<tr><td>HAZIR (DENEME, GÖNDERİLMEDİ)</td><td>"Yalnız dene" sonucu: dosya gönderime hazır, talep gitmedi.</td></tr>
 <tr><td>GÖNDERİLDİ</td><td>UYAP talebi aldı. Haczin işlendiği anlamına gelmez; birkaç gün sonra şerhi UYAP Sorgu Aracı'nın "Haciz tarihleri" sorgusuyla kontrol edin.</td></tr>
 <tr><td>GÖNDERİLMEDİ</td><td>Denetimlerden birine takıldı; nedeni yazar.</td></tr>
 <tr><td>HATA</td><td>UYAP hata verdi ya da talebi reddetti. Listeyi yeniden yükleyince yeniden denenir.</td></tr>
@@ -150,7 +153,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 0.1.2 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 0.1.3 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   var kok = window, belge = document;
-  var SURUM = "0.1.2";
+  var SURUM = "0.1.3";
 
   /* Yer imine yeniden tıklanırsa dosya ikinci kez çalışmaz, panel açılır */
   if (kok.UyapHacizTalebi) {
@@ -180,7 +180,7 @@
   }
 
   
-  /* ===== okuyucu.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== okuyucu.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * Excel Birleştirme: Excel okuyucu
  *
@@ -532,7 +532,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 
-  /* ===== yazici.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== yazici.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * Excel Birleştirme: Excel yazıcı
  *
@@ -859,7 +859,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 
-  /* ===== baglanti.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== baglanti.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: İmza Pro bağlantısı
  *
@@ -911,6 +911,7 @@
   const YAKIN_TALEP_GUN = 30;
   const YAKIN_TALEP_EN_COK = 4;
   const GONDERIM_SURESI_MS = 180000;
+  const SORGU_OMRU_MS = 2 * 3600000;                 /* denemede yapılan mal sorgusu bu süre içinde gönderimde yeniden kullanılır */
   const YOK_KALIBI = /KAYDI YOK|KAYIT YOK|KAYDI BULUNAMA|KAYIT BULUNAMA|BULUNMAMAKTADIR|BULUNAMAMIŞTIR|BULUNAMADI/;
   const ENGEL_KALIBI = /ERİŞİM(?:İNİZ)?\s+(?:GEÇİCİ\s+OLARAK\s+)?ENGEL|SÖZLEŞME[^.]{0,60}İHLAL|ROBOT\s+YAZILIM/;
 
@@ -972,12 +973,16 @@
     return '';
   }
   function evrakGunu(e) { const g = gunSayisi(e && e.onaylandigiTarih); return g !== null ? g : gunSayisi(e && e.sistemeGonderildigiTarih); }
-  /* Evrak listesinden: aynı mala ait son şerh evrakının günü, son 30 günün haciz talepleri, bugünkü haciz talebi sayısı */
+  /* Evrak listesinden: aynı mala ait son ve ilk şerh evrakının günü, son 30 günün haciz talepleri, bugünkü haciz talebi sayısı */
   function evrakDenetle(evraklar, bugun) {
-    const r = { serh: { arac: null, tasinmaz: null }, yakin: [], bugunku: 0 };
+    const r = { serh: { arac: null, tasinmaz: null }, serhIlk: { arac: null, tasinmaz: null }, yakin: [], bugunku: 0 };
     (evraklar || []).forEach(function (e) {
       const s = evrakSinifi(e && e.tur), g = evrakGunu(e);
-      if (s === 'arac' || s === 'tasinmaz') r.serh[s] = Math.max(r.serh[s] === null ? -1 : r.serh[s], g === null ? 0 : g);
+      if (s === 'arac' || s === 'tasinmaz') {
+        const n = g === null ? 0 : g;
+        r.serh[s] = Math.max(r.serh[s] === null ? -1 : r.serh[s], n);
+        r.serhIlk[s] = r.serhIlk[s] === null ? n : Math.min(r.serhIlk[s], n);
+      }
       else if (s === 'talep') {
         /* Tarihi okunamayan talep yeni sayılır: atlamak, ikinci kez göndermekten iyidir */
         if (g === null || bugun - g <= YAKIN_TALEP_GUN) r.yakin.push(e);
@@ -1000,11 +1005,22 @@
     }
     return veri;
   }
-  /* Bir haciz talebi evrakında hangi mallar istenmiş */
+  /* Bir haciz talebi evrakında hangi mallar, hangi borçlu için istenmiş. Borçlu alanının kalıbı: "AD SOYAD, kimlik no, ..." */
   function talepIcerigi(veri) {
-    const a = metin((veri.talepAciklama || []).join(' '));
-    return { okundu: !!a, arac: /plakalı araca/i.test(a), tasinmaz: /numaralı parsel/i.test(a), aciklama: a };
+    const a = metin((veri.talepAciklama || []).join(' ')), b = metin((veri.borcluBilgisi || [])[0]), no = b.match(/,\s*(\d{10,11})(?!\d)/);
+    return { okundu: !!a, arac: /plakalı araca/i.test(a), tasinmaz: /numaralı parsel/i.test(a), aciklama: a, borclu: metin(no ? b.slice(0, no.index) : b.split(',')[0]), borcluNo: no ? no[1] : '' };
   }
+  /* Önceki talep bu borçlu için mi: kimlik numarası ya da ad tutuyorsa evet. Borçlusu okunamayan talep de onun sayılır */
+  function ayniBorcluMu(icerik, borclu) {
+    return (!!icerik.borcluNo && icerik.borcluNo === borclu.no) || !icerik.borclu || adEslesir(icerik.borclu, borclu.ad);
+  }
+
+  /*
+   * Evrak iki biçimde gelir: dosyadaki imzalı evrak zip'tir (içinde content.xml), portalın o anda hazırladığı talep ise
+   * zip'lenmemiş aynı XML'dir (29.12.2026'da gerçek kullanımda görüldü). İkisi de geldiği gibi gönderilir.
+   */
+  function zipMi(b) { return b.length > 4 && b[0] === 0x50 && b[1] === 0x4B; }
+  function duzUdfMi(ham) { return /^\s*(?:<\?xml[^>]*>\s*)?<template[\s>]/.test(ham); }
 
   /*
    * UYAP'ın ürettiği talep evrakı, gönderilmek istenenle aynı mı. Gerçek evrakın kalıbı: "1-34ABC123 plakalı araca HACİZ
@@ -1100,6 +1116,7 @@
     const bekle = o.bekle || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const sureSiniri = o.sureSiniri || function (ms) { return new Promise(function (_, red) { setTimeout(function () { red(new Error('süre doldu')); }, ms); }); };
     let aralik = 8000, sonIstek = 0, istekSay = 0, birimler = null, serhler = null, onek = o.taban || null;
+    const sorgular = new Map();                      /* oturum içi mal sorguları: dosya + borçlu + tür -> { an, sonuc } */
 
     /* İmza Pro portalı kendi adresi altında bir önekle çağırır; önek portalın kendi isteklerinden okunur */
     function yolOneki() {
@@ -1185,16 +1202,24 @@
     async function baytOku(y) {
       let b;
       try { b = new Uint8Array(await y.arrayBuffer()); } catch (e) { throw new Error('Evrak indirilemedi'); }
-      if (b.length > 4 && b[0] === 0x50 && b[1] === 0x4B) return b;
+      if (zipMi(b)) return b;
       const ham = new TextDecoder('utf-8').decode(b.subarray(0, 20000));
+      if (duzUdfMi(ham)) {
+        if (!/<\/template>\s*$/.test(new TextDecoder('utf-8').decode(b.subarray(Math.max(0, b.length - 200))))) throw new Error('Talep evrakı yarım geldi');
+        return b;
+      }
       let v = null;
       try { v = JSON.parse(ham); } catch (e) { duzYanitBak(ham); }
       if (v) hataKoduBak(v);
-      throw new Error('UYAP evrak yerine başka bir yanıt verdi' + (v && (v.error || v.message) ? ': ' + duzMetin(v.error || v.message).slice(0, 160) : ''));
+      /* Portal evrak isteklerinde hatayı başlıkta bildirir; yanıtın ne olduğu nota yazılır ki neden anlaşılsın */
+      const baslik = function (a) { const d = String((y.headers && y.headers.get(a)) || ''); try { return duzMetin(decodeURIComponent(d)); } catch (e) { return duzMetin(d); } };
+      if (baslik('Error-Code')) hataKoduBak({ errorCode: baslik('Error-Code'), error: baslik('Error-Msg') });
+      throw new Error('UYAP evrak yerine başka bir yanıt verdi (' + ['durum ' + y.status, baslik('Content-Type'), b.length + ' bayt', v && (v.error || v.message) ? duzMetin(v.error || v.message).slice(0, 160) : (duzMetin(ham) || metin(ham)).slice(0, 160)].filter(Boolean).join(' · ') + ')');
     }
     async function udfOku(bayt) {
       const zip = kok.ExcelOkuyucu && kok.ExcelOkuyucu._ic;
       if (!zip) throw new Error('UDF okuyucu yüklenmedi');
+      if (!zipMi(bayt)) return udfVerisi(new TextDecoder('utf-8').decode(bayt));
       try {
         const g = zip.zipAc(bayt).get('content.xml');
         if (!g) throw new Error('content.xml yok');
@@ -1241,7 +1266,7 @@
       return l.map(function (t) {
         const kisi = t.turu === 0 || (!t.kurumDVO && !!t.kisiTumDVO), ku = t.kurumDVO || {}, k = t.kisiTumDVO || {};
         const ad = kisi ? metin(metin(k.adi) + ' ' + metin(k.soyadi)) : metin(ku.kurumAdi), no = metin(kisi ? k.tcKimlikNo : ku.vergiNo);
-        return { kisiKurumId: t.kisiKurumId, ad: ad, taraf: ad + (no ? ' - ' + no : '') };
+        return { kisiKurumId: t.kisiKurumId, ad: ad, no: no, taraf: ad + (no ? ' - ' + no : '') };
       });
     }
     async function evraklariAl(dosya) {
@@ -1265,15 +1290,20 @@
     /*
      * Dosyayı gönderime hazırlar. Dönen: { atla, not } (gönderilmeyecek), { ertele, not } (bugün yapılamaz) ya da
      * { hazir: true, ... }. Durması gereken hallerde { kod } fırlatır: OTURUM, CAPTCHA, KISIT, MASRAF.
-     * secenek: { enCokTasinmaz, enCokMasraf, gonderilen: Set(mal kimliği) }
+     * secenek: { enCokTasinmaz, enCokMasraf, gecmis: [bu dosyanın gönderim kayıtları] }
      */
     async function hazirla(is, secenek) {
-      const bugun = bugunSayisi(simdi()), notlar = [], gonderilen = secenek.gonderilen || new Set();
+      const bugun = bugunSayisi(simdi()), notlar = [];
       const b1 = await dosyaBul(is);
       if (!b1.dosya) return b1;
       const dosya = b1.dosya, borclular = await borclulariAl(dosya), borclu = borcluSec(borclular, is.borclu);
       if (!borclu) return { atla: 'BORCLU', not: 'Listedeki borçlu, dosyanın borçlularıyla eşleşmedi (' + borclular.length + ' borçlu).' };
       const baglam = Object.assign({}, dosya, { borclu: borclu.taraf });
+      /* Dosyanın kaydı borçlu borçlu ayrılır: ortak taşınmazda her borçlunun payı için ayrı talep gerekir */
+      const kendi = [], baska = [], gonderilen = new Set();
+      (secenek.gecmis || []).forEach(function (g) { (adEslesir(g.borcluAdi || g.borclu, borclu.ad) ? kendi : baska).push(g); });
+      kendi.forEach(function (g) { (g.kimlikler || []).forEach(function (x) { gonderilen.add(x); }); });
+      const sonTasinmaz = kendi.filter(function (g) { return (g.turler || []).indexOf('tasinmaz') !== -1; }).slice(-1)[0];
 
       let kesin = kesinlesmeBak(borclu, borclular.length, await istek(UCLAR.kesinlesenler, { dosyaId: dosya.dosyaId }, dosya));
       if (kesin === 'belirsiz') {
@@ -1284,18 +1314,25 @@
 
       const denetim = evrakDenetle(await evraklariAl(dosya), bugun);
       /* Kendi kaydımıza göre bu dosyada sığmayan taşınmaz kaldıysa yeni talep serbesttir: aynı taşınmazı mal kimliği eler */
-      const serbest = function (t) { return t === 'tasinmaz' && !!secenek.kalanTasinmazSerbest; };
+      const serbest = function (t) { return t === 'tasinmaz' && !!sonTasinmaz && sonTasinmaz.kalanTasinmaz > 0; };
+      /* Şerh evrakı borçluyu yazmaz. Bu dosyada aynı tür haczi önce başka borçlu için bu araç istediyse, o günden sonraki şerh onundur */
+      const baskasinin = function (t) {
+        const ilk = Math.min.apply(null, baska.filter(function (g) { return (g.turler || []).indexOf(t) !== -1; }).map(function (g) { return bugunSayisi(g.zaman); }));
+        return isFinite(ilk) && denetim.serhIlk[t] >= ilk;
+      };
       let turler = is.turler.filter(function (t) {
-        if (denetim.serh[t] === null || serbest(t)) return true;
-        notlar.push('Dosyada ' + (denetim.serh[t] > 0 ? gundenTarih(denetim.serh[t]) + ' tarihli ' : '') + TUR_ADI[t] + ' haciz şerhi evrakı zaten var.');
+        if (denetim.serh[t] === null || serbest(t) || baskasinin(t)) return true;
+        notlar.push('Dosyada ' + (denetim.serh[t] > 0 ? gundenTarih(denetim.serh[t]) + ' tarihli ' : '') + TUR_ADI[t] + ' haciz şerhi evrakı zaten var.' +
+          (borclular.length > 1 ? ' Dosyada ' + borclular.length + ' borçlu var; şerhin bu borçluya ait olup olmadığına elle bakın.' : ''));
         return false;
       });
       if (turler.length && denetim.yakin.length) {
-        if (denetim.yakin.length > YAKIN_TALEP_EN_COK) return { atla: 'YAKIN_TALEP', not: 'Son ' + YAKIN_TALEP_GUN + ' günde ' + denetim.yakin.length + ' haciz talebi gönderilmiş; elle bakın.' };
+        if (denetim.yakin.length > YAKIN_TALEP_EN_COK + borclular.length - 1) return { atla: 'YAKIN_TALEP', not: 'Son ' + YAKIN_TALEP_GUN + ' günde ' + denetim.yakin.length + ' haciz talebi gönderilmiş; elle bakın.' };
         for (const e of denetim.yakin) {
           let ic;
           try { ic = await talepOku(dosya, e, baglam); } catch (hata) { if (hata && hata.kod) throw hata; ic = { okundu: false }; }
           if (!ic.okundu) return { atla: 'YAKIN_TALEP', not: 'Son ' + YAKIN_TALEP_GUN + ' günde gönderilmiş bir haciz talebi var ama içeriği okunamadı; elle bakın.' };
+          if (!ayniBorcluMu(ic, borclu)) continue;
           turler = turler.filter(function (t) {
             if (!ic[t] || serbest(t)) return true;
             const g = evrakGunu(e);
@@ -1306,21 +1343,35 @@
       }
       if (!turler.length) return { atla: 'ZATEN_VAR', not: notlar.join(' ') };
 
-      const hak = await istek(UCLAR.bakiye, { dosyaId: dosya.dosyaId }, dosya);
-      if (!hak || typeof hak.sorguKalanIslemSayisi !== 'number') throw new Error('Kalan ücretsiz sorgu hakkı okunamadı; ücretli sorgu olmasın diye sorgu yapılmadı');
-      if (hak.sorguKalanIslemSayisi < turler.length) return { ertele: true, not: 'Bugünkü ücretsiz sorgu hakkı yetmiyor (kalan ' + hak.sorguKalanIslemSayisi + ', gereken ' + turler.length + ').' };
-
       const govde = { dosyaId: dosya.dosyaId, kisiKurumId: borclu.kisiKurumId };
+      /* Aynı oturumda az önce (denemede) yapılmış mal sorgusu yinelenmez: ücretsiz hak korunur, denemede görülen mallar istenir */
+      const sorguAnahtari = function (t) { return dosya.dosyaId + '|' + borclu.kisiKurumId + '|' + t; };
+      const eldeki = function (t) { const s = sorgular.get(sorguAnahtari(t)); return s && simdi() - s.an < SORGU_OMRU_MS ? s.sonuc : null; };
+      const unut = function () { turler.forEach(function (t) { sorgular.delete(sorguAnahtari(t)); }); };
+      const sorgula = async function (t, uc, ek, coz) {
+        const elde = eldeki(t);
+        if (elde) return elde;
+        const s = coz(await istek(uc, Object.assign({}, ek, govde), baglam));
+        sorgular.set(sorguAnahtari(t), { an: simdi(), sonuc: s });
+        return s;
+      };
+      const gereken = turler.filter(function (t) { return !eldeki(t); }).length;
+      if (gereken) {
+        const hak = await istek(UCLAR.bakiye, { dosyaId: dosya.dosyaId }, dosya);
+        if (!hak || typeof hak.sorguKalanIslemSayisi !== 'number') throw new Error('Kalan ücretsiz sorgu hakkı okunamadı; ücretli sorgu olmasın diye sorgu yapılmadı');
+        if (hak.sorguKalanIslemSayisi < gereken) return { ertele: true, not: 'Bugünkü ücretsiz sorgu hakkı yetmiyor (kalan ' + hak.sorguKalanIslemSayisi + ', gereken ' + gereken + ').' };
+      }
+
       let araclar = [], tasinmazlar = [], kalanTasinmaz = 0, kalanArac = 0;
       if (turler.indexOf('arac') !== -1) {
-        const a = aracListesi(await istek(UCLAR.arac, Object.assign({ pageIndex: 0 }, govde), baglam));
+        const a = await sorgula('arac', UCLAR.arac, { pageIndex: 0 }, aracListesi);
         araclar = a.liste.filter(function (x) { return !gonderilen.has(aracKimligi(x)); });
         kalanArac = a.toplam - a.liste.length;
         if (!a.toplam) notlar.push('EGM sorgusunda araç çıkmadı.');
         else if (!araclar.length) notlar.push('Araçların hepsi için daha önce talep gönderilmiş.');
       }
       if (turler.indexOf('tasinmaz') !== -1) {
-        const l = tasinmazListesi(await istek(UCLAR.tasinmaz, govde, baglam));
+        const l = await sorgula('tasinmaz', UCLAR.tasinmaz, {}, tasinmazListesi);
         const yeni = l.filter(function (x) { return !gonderilen.has(tasinmazKimligi(x)); });
         tasinmazlar = yeni.slice(0, Math.min(PORTAL_TASINMAZ_SINIRI, secenek.enCokTasinmaz || PORTAL_TASINMAZ_SINIRI));
         kalanTasinmaz = yeni.length - tasinmazlar.length;
@@ -1349,16 +1400,19 @@
       const tutar = Math.round(talepler.reduce(function (s, t) { return s + Number(t.masraf); }, 0) * 100) / 100;
       if (tutar > (secenek.enCokMasraf || 0)) throw { kod: 'MASRAF', tutar: tutar, adet: talepler.length };
 
-      const udf = await mesguldeBekle(async function () {
-        return baytOku(await cagri(yolOneki() + UCLAR.evrakHazirla, { method: 'POST', credentials: 'include', headers: basliklar(baglam, 'application/json'), body: JSON.stringify({ dosyaId: dosya.dosyaId, filename: dosya.dosyaNo, kisiKurumId: borclu.kisiKurumId, talepBilgileri: JSON.stringify(talepler) }) }));
-      });
+      let udf;
+      try {
+        udf = await mesguldeBekle(async function () {
+          return baytOku(await cagri(yolOneki() + UCLAR.evrakHazirla, { method: 'POST', credentials: 'include', headers: basliklar(baglam, 'application/json'), body: JSON.stringify({ dosyaId: dosya.dosyaId, filename: dosya.dosyaNo, kisiKurumId: borclu.kisiKurumId, talepBilgileri: JSON.stringify(talepler) }) }));
+        });
+      } catch (e) { if (!e || !e.kod) unut(); throw e; }
       const uyusmazlik = evrakUyusmazliklari(await udfOku(udf), { dosyaNo: dosya.dosyaNo, borcluAdi: borclu.ad, aracSayisi: araclar.length, tasinmazlar: tasinmazlar });
-      if (uyusmazlik.length) { const h = new Error('UYAP\'ın ürettiği talep evrakı istenenle uyuşmadı, gönderilmedi: ' + uyusmazlik.join('; ')); h.evrak = true; throw h; }
+      if (uyusmazlik.length) { unut(); const h = new Error('UYAP\'ın ürettiği talep evrakı istenenle uyuşmadı, gönderilmedi: ' + uyusmazlik.join('; ')); h.evrak = true; throw h; }
 
       if (kalanTasinmaz) notlar.push(kalanTasinmaz + ' taşınmaz bu talebe sığmadı.');
       if (kalanArac > 0) notlar.push('Sorgu ilk ' + (araclar.length) + ' aracı verdi; ' + kalanArac + ' araç daha var.');
       return {
-        hazir: true, dosya: dosya, baglam: baglam, borclu: borclu, talepler: talepler, tutar: tutar, udf: udf, bugunku: denetim.bugunku, kalanTasinmaz: kalanTasinmaz,
+        hazir: true, dosya: dosya, baglam: baglam, borclu: borclu, talepler: talepler, tutar: tutar, udf: udf, bugunku: denetim.bugunku, kalanTasinmaz: kalanTasinmaz, unut: unut,
         turler: (araclar.length ? ['arac'] : []).concat(tasinmazlar.length ? ['tasinmaz'] : []),
         araclar: araclar.map(aracYaz), tasinmazlar: tasinmazlar.map(tasinmazYaz),
         kimlikler: araclar.map(aracKimligi).concat(tasinmazlar.map(tasinmazKimligi)), not: notlar.join(' ')
@@ -1406,7 +1460,7 @@
       if (CAPTCHA_KODLARI.indexOf(kod) !== -1) throw { kod: 'CAPTCHA' };
       if (OTURUM_KODLARI.indexOf(kod) !== -1) throw { kod: 'OTURUM' };
       if (kod === MESGUL_KODU) throw { kod: 'MESGUL' };
-      if (m) return { sonuc: 'reddedildi', mesaj: m.slice(0, 300) };
+      if (m) { h.unut(); return { sonuc: 'reddedildi', mesaj: m.slice(0, 300) }; }
       return { sonuc: 'belirsiz', mesaj: 'UYAP gönderime tanınmayan bir yanıt verdi (durum ' + y.status + ').' };
     }
 
@@ -1421,13 +1475,13 @@
 
   kok.HacizBaglanti = {
     gercek: gercek, UCLAR: UCLAR, TUR_ADI: TUR_ADI, metin: metin, buyuk: buyuk, anahtar: anahtar, gunSayisi: gunSayisi, bugunSayisi: bugunSayisi, adEslesir: adEslesir, borcluSec: borcluSec,
-    kesinlesmeBak: kesinlesmeBak, evrakSinifi: evrakSinifi, evrakDenetle: evrakDenetle, udfVerisi: udfVerisi, talepIcerigi: talepIcerigi, evrakUyusmazliklari: evrakUyusmazliklari,
+    kesinlesmeBak: kesinlesmeBak, evrakSinifi: evrakSinifi, evrakDenetle: evrakDenetle, udfVerisi: udfVerisi, duzUdfMi: duzUdfMi, talepIcerigi: talepIcerigi, ayniBorcluMu: ayniBorcluMu, evrakUyusmazliklari: evrakUyusmazliklari,
     aracTalebi: aracTalebi, tasinmazTalebi: tasinmazTalebi, aracKimligi: aracKimligi, tasinmazKimligi: tasinmazKimligi, aracListesi: aracListesi, tasinmazListesi: tasinmazListesi
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
-  /* ===== motor.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== motor.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: motor
  *
@@ -1455,6 +1509,7 @@
 
   const NEDEN = {
     BITTI: 'Liste bitti.',
+    DENEME: 'Deneme bitti; hiçbir talep gönderilmedi. "Sonucu indir" ile bütün dosyaların sonucuna bakın, göndermek için "Başlat"a basın.',
     ERTELENEN: 'Bugün yapılabilecek dosya kalmadı. Ücretsiz sorgu hakkı bitmiş dosyalar yarına kaldı; yarın "Sürdür"e basın.',
     DURAKLATILDI: 'Duraklatıldı.',
     GUNLUK: 'Bugünün dosya sınırı doldu. Yarın İmza Pro\'ya girip "Sürdür"e basın.',
@@ -1470,7 +1525,7 @@
     KAYIT: 'Kayıt tarayıcıya yazılamadığı için araç durdu; neyin gittiği kaydedilmeden göndermez. Sayfayı yenileyip yeniden deneyin.',
     KILIT: 'Araç başka bir sekmede çalışıyor.'
   };
-  const DURUM_ADI = { bekliyor: 'Bekliyor', hazirlaniyor: 'Hazırlanıyor', gonderiliyor: 'Gönderiliyor', gonderildi: 'GÖNDERİLDİ', atlandi: 'GÖNDERİLMEDİ', hata: 'HATA', belirsiz: 'BELİRSİZ: ELLE BAKIN' };
+  const DURUM_ADI = { bekliyor: 'Bekliyor', hazirlaniyor: 'Hazırlanıyor', gonderiliyor: 'Gönderiliyor', denendi: 'HAZIR (DENEME, GÖNDERİLMEDİ)', gonderildi: 'GÖNDERİLDİ', atlandi: 'GÖNDERİLMEDİ', hata: 'HATA', belirsiz: 'BELİRSİZ: ELLE BAKIN' };
   const ATLAMA_ADI = {
     NUMARA: 'Dosya numarası hatalı', DAIRE: 'Daire bulunamadı', BULUNAMADI: 'Dosya bulunamadı', KAPALI: 'Dosya kapalı', COK_DOSYA: 'Birden çok dosya', BORCLU: 'Borçlu eşleşmedi',
     TALIMAT: 'Bu dosya türünde haciz talebi yok', KESINLESMEMIS: 'Kesinleşmemiş', ZATEN_VAR: 'Haciz ya da talep zaten var', YAKIN_TALEP: 'Yakın tarihli talep var, elle bakın', MAL_YOK: 'İstenecek mal çıkmadı'
@@ -1483,7 +1538,8 @@
   function gunYaz(ms) { const d = new Date(ms); return iki(d.getDate()) + '.' + iki(d.getMonth() + 1) + '.' + d.getFullYear(); }
   function zamanYaz(ms) { if (!ms) return ''; const d = new Date(ms); return gunYaz(ms) + ' ' + iki(d.getHours()) + '.' + iki(d.getMinutes()); }
   function para(n) { return (Math.round(n * 100) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL'; }
-  function dosyaAnahtari(i) { return buyuk(i.daire).replace(/[^A-ZÇĞİÖŞÜ0-9]/g, '') + '|' + metin(i.dosyaNo); }
+  /* "X 1. İcra Dairesi", "X 1. İcra Müdürlüğü" ve "X 1. İcra" aynı dairedir: listeler farklı yazsa da gönderim kaydı eşleşir */
+  function dosyaAnahtari(i) { return buyuk(i.daire).replace(/^T\.? ?C\.? /, '').replace(/MÜDÜRLÜĞÜ|DAİRESİ/g, '').trim().replace(/ İCRA$/, '').replace(/[^A-ZÇĞİÖŞÜ0-9]/g, '') + '|' + metin(i.dosyaNo); }
   function mesaideMi(ms) { const d = new Date(ms), dk = d.getHours() * 60 + d.getMinutes(); return d.getDay() >= 1 && d.getDay() <= 5 && dk >= MESAI.bas && dk < MESAI.bit; }
   function ayarDuzelt(a) {
     const s = {};
@@ -1540,8 +1596,8 @@
     const B = o.baglanti, simdi = o.simdi || function () { return Date.now(); };
     const bekle = o.bekle || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const bildir = o.bildir || function () {}, kilit = o.kilit || { al: async function () { return true; }, tazele: async function () {}, birak: async function () {} };
-    let ayar = ayarDuzelt(o.ayar), calisiyor = false, dongude = false, ardArda = 0, simdikiAdim = '';
-    const d = Object.assign({ isler: [], gun: '', islenen: 0, sonBitis: 0, onayli: {}, kontrol: null, durma: null, sonNo: 0 }, o.durum || {});
+    let ayar = ayarDuzelt(o.ayar), calisiyor = false, dongude = false, denemede = false, ardArda = 0, simdikiAdim = '';
+    const d = Object.assign({ isler: [], gun: '', islenen: 0, denenen: 0, sonBitis: 0, onayli: {}, kontrol: null, durma: null, sonNo: 0 }, o.durum || {});
     const gecmis = Array.isArray(o.gecmis) ? o.gecmis : [];
     /* Yarım kalmış satırlar: hazırlanan yeniden sıraya girer, gönderilmekte olan belirsizdir */
     d.isler.forEach(function (i) {
@@ -1552,44 +1608,49 @@
 
     async function yaz(is) { try { await is(); } catch (e) { throw { kod: 'KAYIT', message: metin(e && e.message) }; } }
     async function kaydet() { if (o.kaydet) await yaz(function () { return o.kaydet(d); }); }
-    function gunDenetle() { const g = gunYaz(simdi()); if (d.gun !== g) { d.gun = g; d.islenen = 0; } }
+    function gunDenetle() { const g = gunYaz(simdi()); if (d.gun !== g) { d.gun = g; d.islenen = 0; d.denenen = 0; } }
+    /* Deneme ile gönderim günlük sınırı ayrı ayrı sayar */
+    function say(n) { const s = denemede ? 'denenen' : 'islenen'; d[s] = Math.max(0, (d[s] || 0) + n); }
     function dur(kod, ek) { calisiyor = false; d.durma = { kod: kod, metin: NEDEN[kod] + (ek ? ' ' + ek : ''), an: simdi() }; }
     function siradaki() { return d.isler.filter(function (i) { return i.durum === 'bekliyor' && i.ertelendi !== d.gun; })[0] || null; }
     function dosyaGecmisi(is) { const k = dosyaAnahtari(is); return gecmis.filter(function (g) { return dosyaAnahtari(g) === k; }); }
 
     function yukle(isler) {
-      const r = { eklenen: 0, yinelenen: 0, listede: 0, gonderilmis: 0 };
+      const r = { eklenen: 0, yinelenen: 0, listede: 0, gonderilmis: 0, cikan: 0 };
+      const anahtar = function (i) { return dosyaAnahtari(i) + '|' + buyuk(i.borclu); };
+      /* Sıra, son yüklenen listedir: önceki listeden bekleyen ama yenisinde EVET olmayan dosyaya talep gitmez */
+      const bekleyen = new Map();
+      d.isler = d.isler.filter(function (i) { if (i.durum !== 'bekliyor' && i.durum !== 'denendi') return true; bekleyen.set(anahtar(i), i); return false; });
       isler.forEach(function (y) {
-        const k = dosyaAnahtari(y) + '|' + buyuk(y.borclu);
+        const k = anahtar(y), b = bekleyen.get(k);
+        if (b) { bekleyen.delete(k); if (b.turler.join() !== y.turler.join()) b.durum = 'bekliyor'; b.turler = y.turler.slice(); d.isler.push(b); r.listede++; return; }
         /* Aynı dosyanın birden çok satırı olabilir (kalan taşınmazlar için ikinci talep): son satır geçerlidir */
-        const e = d.isler.filter(function (i) { return dosyaAnahtari(i) + '|' + buyuk(i.borclu) === k; }).slice(-1)[0];
-        if (e && e.durum === 'bekliyor') { e.turler = y.turler.slice(); r.listede++; return; }
+        const e = d.isler.filter(function (i) { return anahtar(i) === k; }).slice(-1)[0];
         /* Gönderilmiş dosya yalnız bu talebe sığmayan taşınmazı kaldıysa yeniden sıraya girer; belirsiz dosya hiç girmez */
         if (e && e.durum === 'belirsiz') { r.gonderilmis++; return; }
         if (e && e.durum === 'gonderildi' && !(e.kalanTasinmaz > 0 && y.turler.indexOf('tasinmaz') !== -1)) { r.gonderilmis++; return; }
         const yeni = { id: ++d.sonNo, daire: y.daire, dosyaNo: y.dosyaNo, borclu: y.borclu, turler: e && e.durum === 'gonderildi' ? ['tasinmaz'] : y.turler.slice(), durum: 'bekliyor', not: '' };
         if (e && e.durum !== 'gonderildi') { d.isler.splice(d.isler.indexOf(e), 1, yeni); r.yinelenen++; } else { d.isler.push(yeni); r.eklenen++; }
       });
-      if (r.eklenen || r.yinelenen) d.durma = null;
+      r.cikan = bekleyen.size;
+      if (r.eklenen || r.yinelenen || r.cikan) d.durma = null;
       return r;
     }
 
     function hataliDurma(is, e) {
-      is.durum = 'bekliyor'; d.islenen = Math.max(0, d.islenen - 1);
+      is.durum = 'bekliyor'; say(-1);
       if (e.kod === 'MASRAF') dur('MASRAF', is.dosyaNo + ' için ' + e.adet + ' malın masrafı ' + para(e.tutar) + '. Bu tutar İmza Pro bakiyesinden kesilir. Kabul ediyorsanız "Talep başına en çok masraf" alanına yazıp sürdürün.');
       else dur(NEDEN[e.kod] ? e.kod : 'HATA', e.message);
     }
 
     async function isle(is) {
-      d.islenen++; d.durma = null;
+      say(1); d.durma = null;
       is.durum = 'hazirlaniyor'; is.not = ''; simdikiAdim = 'hazırlanıyor';
       await kaydet(); bildir();
-      const eski = dosyaGecmisi(is), gonderilen = new Set();
-      eski.forEach(function (g) { (g.kimlikler || []).forEach(function (k) { gonderilen.add(k); }); });
-      const sonTasinmaz = eski.filter(function (g) { return (g.turler || []).indexOf('tasinmaz') !== -1; }).slice(-1)[0];
       let h;
       try {
-        h = await B.hazirla(is, { enCokTasinmaz: ayar.enCokTasinmaz, enCokMasraf: ayar.enCokMasraf, gonderilen: gonderilen, kalanTasinmazSerbest: !!sonTasinmaz && sonTasinmaz.kalanTasinmaz > 0 });
+        /* Denemede masraf sınırı durdurmaz: amaç masrafı da görmektir */
+        h = await B.hazirla(is, { enCokTasinmaz: ayar.enCokTasinmaz, enCokMasraf: denemede ? Infinity : ayar.enCokMasraf, gecmis: dosyaGecmisi(is) });
       } catch (e) {
         if (e && e.kod) hataliDurma(is, e);
         else {
@@ -1600,12 +1661,18 @@
       }
       if (h.atla) { is.durum = 'atlandi'; is.kod = h.atla; is.not = h.not || ''; ardArda = 0; await kaydet(); return; }
       if (h.ertele) { is.durum = 'bekliyor'; is.ertelendi = d.gun; is.not = h.not || ''; await kaydet(); return; }
+      /* Deneme burada biter: gönderim koduna hiç girilmez */
+      if (denemede) {
+        ardArda = 0; is.durum = 'denendi'; is.araclar = h.araclar; is.tasinmazlar = h.tasinmazlar; is.masraf = h.tutar; is.kalanTasinmaz = h.kalanTasinmaz;
+        is.not = [h.not, h.tutar > ayar.enCokMasraf ? 'Masraf ' + para(h.tutar) + ': göndermek için "Talep başına en çok masraf" sınırını yükseltin.' : ''].filter(Boolean).join(' ');
+        await kaydet(); return;
+      }
       /* Hazırlık sırasında "Duraklat"a basıldıysa gönderilmez */
-      if (!calisiyor) { is.durum = 'bekliyor'; d.islenen = Math.max(0, d.islenen - 1); await kaydet(); return; }
+      if (!calisiyor) { is.durum = 'bekliyor'; say(-1); await kaydet(); return; }
 
       is.durum = 'gonderiliyor'; is.araclar = h.araclar; is.tasinmazlar = h.tasinmazlar; is.masraf = h.tutar; is.kalanTasinmaz = h.kalanTasinmaz; is.not = h.not; is.zaman = simdi();
       simdikiAdim = 'gönderiliyor';
-      try { await kaydet(); } catch (e) { is.durum = 'bekliyor'; is.zaman = 0; d.islenen = Math.max(0, d.islenen - 1); throw e; }
+      try { await kaydet(); } catch (e) { is.durum = 'bekliyor'; is.zaman = 0; say(-1); throw e; }
       bildir();
       let r, dogrulama = 'UYAP yanıtı';
       try { r = await B.gonder(h); }
@@ -1622,7 +1689,7 @@
       }
       if (r.sonuc === 'gonderildi') {
         ardArda = 0; is.durum = 'gonderildi'; is.mesaj = r.mesaj; is.dogrulama = dogrulama;
-        gecmis.push({ zaman: is.zaman, daire: is.daire, dosyaNo: is.dosyaNo, borclu: is.borclu, turler: h.turler, araclar: h.araclar, tasinmazlar: h.tasinmazlar, kimlikler: h.kimlikler, kalanTasinmaz: h.kalanTasinmaz, masraf: h.tutar, mesaj: r.mesaj, dogrulama: dogrulama });
+        gecmis.push({ zaman: is.zaman, daire: is.daire, dosyaNo: is.dosyaNo, borclu: is.borclu, borcluAdi: h.borclu.ad, turler: h.turler, araclar: h.araclar, tasinmazlar: h.tasinmazlar, kimlikler: h.kimlikler, kalanTasinmaz: h.kalanTasinmaz, masraf: h.tutar, mesaj: r.mesaj, dogrulama: dogrulama });
         if (o.gecmisKaydet) await yaz(function () { return o.gecmisKaydet(gecmis); });
         const yeni = h.turler.filter(function (t) { return !d.onayli[t]; });
         if (yeni.length) { d.kontrol = { id: is.id, dosya: is.daire + ' ' + is.dosyaNo, turler: yeni }; dur('KONTROL', 'Dosya: ' + is.dosyaNo + ' (' + yeni.map(function (t) { return TUR_YAZ[t].toLocaleLowerCase('tr'); }).join(' ve ') + ' haczi).'); }
@@ -1633,20 +1700,25 @@
       await kaydet();
     }
 
-    async function baslat() {
+    /* deneme === true: her dosya gönderime hazırlanır, hiçbir talep gönderilmez */
+    async function baslat(deneme) {
       if (dongude || d.kontrol) return false;
       gunDenetle();
       let aldi;
       try { aldi = await kilit.al(); } catch (e) { dur('KAYIT', metin(e && e.message)); bildir(); return false; }
       if (!aldi) { dur('KILIT'); bildir(); return false; }
-      dongude = true; calisiyor = true; ardArda = 0; d.durma = null;
+      dongude = true; calisiyor = true; denemede = deneme === true; ardArda = 0; d.durma = null;
+      /* Gönderime geçilince denenmiş dosyalar baştan denetlenir: arada durum değişmiş olabilir */
+      if (!denemede) d.isler.forEach(function (i) { if (i.durum === 'denendi') { i.durum = 'bekliyor'; i.not = ''; i.araclar = i.tasinmazlar = undefined; i.masraf = undefined; } });
       try {
         while (calisiyor) {
           gunDenetle();
           const is = siradaki();
-          if (!is) { dur(d.isler.some(function (i) { return i.durum === 'bekliyor'; }) ? 'ERTELENEN' : 'BITTI'); break; }
+          const kalanVar = d.isler.some(function (i) { return i.durum === 'bekliyor'; });
+          if (!is) { if (denemede) dur('DENEME', kalanVar ? 'Ücretsiz sorgu hakkı yetmeyen dosyalar denenemedi; notlarına bakın.' : ''); else dur(kalanVar ? 'ERTELENEN' : 'BITTI'); break; }
           if (!mesaideMi(simdi())) { dur('MESAI'); break; }
-          if (d.islenen >= ayar.gunluk) { dur('GUNLUK'); break; }
+          if (denemede && d.denenen >= ayar.gunluk) { dur('DENEME', 'Günlük sınır kadar dosya denendi.'); break; }
+          if (!denemede && d.islenen >= ayar.gunluk) { dur('GUNLUK'); break; }
           /* Bekleme dosya bitince başlar ve kayda yazılır: sayfa yenilense de kalan süre beklenir. Ayar sürerken değişirse hemen geçerli olur */
           const kalan = d.sonBitis ? d.sonBitis + ayar.aralikSn * 1000 - simdi() : 0;
           if (kalan > 0) { simdikiAdim = 'bekliyor'; bildir(); await bekle(Math.min(kalan, ADIM_MS)); await kilit.tazele(); continue; }
@@ -1665,15 +1737,16 @@
     }
 
     function durum() {
-      const s = { toplam: d.isler.length, bekliyor: 0, gonderildi: 0, atlandi: 0, hata: 0, belirsiz: 0 };
+      const s = { toplam: d.isler.length, bekliyor: 0, denendi: 0, gonderildi: 0, atlandi: 0, hata: 0, belirsiz: 0 };
       d.isler.forEach(function (i) { if (i.durum === 'hazirlaniyor' || i.durum === 'gonderiliyor') s.bekliyor++; else s[i.durum]++; });
       gunDenetle();
       const bugunKalan = Math.max(0, ayar.gunluk - d.islenen);
+      s.gonderilecek = s.bekliyor + s.denendi;
       return Object.assign(s, {
-        calisiyor: dongude, duruyor: dongude && !calisiyor, adim: simdikiAdim, kontrol: d.kontrol, durma: d.durma, islenen: d.islenen, bugunKalan: bugunKalan,
+        calisiyor: dongude, deneme: dongude && denemede, duruyor: dongude && !calisiyor, adim: simdikiAdim, kontrol: d.kontrol, durma: d.durma, islenen: d.islenen, bugunKalan: bugunKalan,
         siradakiSn: dongude && d.sonBitis ? Math.max(0, Math.ceil((d.sonBitis + ayar.aralikSn * 1000 - simdi()) / 1000)) : 0,
         simdiki: d.isler.filter(function (i) { return i.durum === 'hazirlaniyor' || i.durum === 'gonderiliyor'; })[0] || null,
-        kalanIsGunu: s.bekliyor ? (bugunKalan > 0 ? 1 : 0) + Math.ceil(Math.max(0, s.bekliyor - bugunKalan) / ayar.gunluk) : 0
+        kalanIsGunu: s.gonderilecek ? (bugunKalan > 0 ? 1 : 0) + Math.ceil(Math.max(0, s.gonderilecek - bugunKalan) / ayar.gunluk) : 0
       });
     }
 
@@ -1716,7 +1789,7 @@
   stilEkle();
 
   
-  /* ===== panel.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== panel.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: ekran
  *
@@ -1798,11 +1871,13 @@
       x.addEventListener('blur', function () { setTimeout(ciz, 0); });
     });
 
+    g.dene = el('button', { type: 'button', metin: 'Yalnız dene', title: 'Her dosyayı gönderime kadar hazırlar, hiçbir talep göndermez. Dosya başına 1-2 ücretsiz sorgu hakkı kullanır; ardından aynı sekmede gönderirseniz sorgu yinelenmez.' });
     g.baslat = el('button', { type: 'button', sinif: 'uht-ana', metin: 'Başlat' });
     g.duraklat = el('button', { type: 'button', metin: 'Duraklat' });
     g.kontrol = el('button', { type: 'button', sinif: 'uht-ana', metin: 'Kontrol ettim, sürdür', hidden: true });
     g.indir = el('button', { type: 'button', metin: 'Sonucu indir', title: 'Sonuçları ve bütün gönderim kaydını Excel olarak indirir' });
     g.temizle = el('button', { type: 'button', metin: 'Temizle', title: 'Listedeki dosyaları siler; gönderim kaydı durur' });
+    g.dene.addEventListener('click', function () { calistir(true); });
     g.baslat.addEventListener('click', baslat);
     g.duraklat.addEventListener('click', function () { motor.duraklat(); });
     g.kontrol.addEventListener('click', function () {
@@ -1835,7 +1910,7 @@
       el('div', { sinif: 'uht-cubuk', role: 'progressbar', 'aria-label': 'İlerleme' }, [g.cubuk]),
       g.sayilar, el('div', { sinif: 'uht-tablo' }, [g.tablo]),
       /* Durum yazısı ve düğmeler panelin altında sabittir: uzun tabloda da görünür, yazı uzayınca düğmelerin yeri kaymaz */
-      el('div', { sinif: 'uht-alt' }, [g.neden, el('div', { sinif: 'uht-dugmeler' }, [g.baslat, g.kontrol, g.duraklat, g.indir, g.temizle])])
+      el('div', { sinif: 'uht-alt' }, [g.neden, el('div', { sinif: 'uht-dugmeler' }, [g.dene, g.baslat, g.kontrol, g.duraklat, g.indir, g.temizle])])
     ].forEach(function (x) { kok.appendChild(x); });
   }
 
@@ -1850,7 +1925,7 @@
       const r = motor.yukle(c.isler);
       motor.veri().onaylandi = false;
       await motor.kaydet();
-      yukYaz(sayi(r.eklenen + r.yinelenen) + ' dosya sıraya eklendi.' + (r.listede ? ' ' + sayi(r.listede) + ' dosya zaten sıradaydı.' : '') + (r.gonderilmis ? ' ' + sayi(r.gonderilmis) + ' dosya daha önce gönderildiği ya da sonucu belirsiz olduğu için eklenmedi.' : '') +
+      yukYaz(sayi(r.eklenen + r.yinelenen) + ' dosya sıraya eklendi.' + (r.listede ? ' ' + sayi(r.listede) + ' dosya zaten sıradaydı.' : '') + (r.cikan ? ' Önceki listeden bekleyen ' + sayi(r.cikan) + ' dosya sıradan çıkarıldı.' : '') + (r.gonderilmis ? ' ' + sayi(r.gonderilmis) + ' dosya daha önce gönderildiği ya da sonucu belirsiz olduğu için eklenmedi.' : '') +
         (c.hayir ? ' HAYIR yazan ' + sayi(c.hayir) + ' satır alınmadı.' : '') + (c.bos ? ' "Gönderilsin mi" sütununda EVET ya da HAYIR yazmayan ' + sayi(c.bos) + ' satır alınmadı.' : '') +
         (c.hatali.length ? ' Bilgisi eksik ya da yinelenen satırlar alınmadı: ' + c.hatali.slice(0, 10).join(', ') + (c.hatali.length > 10 ? '…' : '') + '.' : ''));
       ciz();
@@ -1858,7 +1933,7 @@
   }
 
   function baslat() {
-    const v = motor.veri(), a = motor.ayar(), bek = v.isler.filter(function (i) { return i.durum === 'bekliyor'; });
+    const v = motor.veri(), a = motor.ayar(), bek = v.isler.filter(function (i) { return i.durum === 'bekliyor' || i.durum === 'denendi'; });
     if (!v.onaylandi) {
       const say = function (t) { return bek.filter(function (i) { return i.turler.indexOf(t) !== -1; }).length; };
       const m = bek.length + ' dosyaya otomatik haciz talebi gönderilecek:\n- araç haczi: ' + say('arac') + ' dosya\n- taşınmaz haczi: ' + say('tasinmaz') + ' dosya\n\n' +
@@ -1868,9 +1943,9 @@
     }
     calistir();
   }
-  function calistir() {
+  function calistir(deneme) {
     if (sorguAraciCalisiyor()) { g.neden.textContent = 'Sorgu Aracı çalışıyor. UYAP iki işi birden kabul etmediği için önce onu duraklatın.'; g.neden.className = 'uht-durum uht-neden uht-hata'; return; }
-    motor.baslat(); ciz();
+    motor.baslat(deneme === true); ciz();
   }
 
   async function indir() {
@@ -1891,22 +1966,24 @@
     const biten = s.toplam - s.bekliyor;
     g.cubuk.style.width = (s.toplam ? Math.round(biten / s.toplam * 100) : 0) + '%';
     g.sayilar.textContent = s.toplam
-      ? 'Gönderildi ' + sayi(s.gonderildi) + ' · gönderilmedi ' + sayi(s.atlandi) + ' · hata ' + sayi(s.hata) + ' · belirsiz ' + sayi(s.belirsiz) + ' · bekliyor ' + sayi(s.bekliyor) +
-        ' · bugün ' + sayi(s.islenen) + '/' + sayi(a.gunluk) + (s.bekliyor ? ' · kalan yaklaşık ' + sayi(s.kalanIsGunu) + ' iş günü' : '')
+      ? 'Gönderildi ' + sayi(s.gonderildi) + ' · gönderilmedi ' + sayi(s.atlandi) + ' · hata ' + sayi(s.hata) + ' · belirsiz ' + sayi(s.belirsiz) + (s.denendi ? ' · denendi, hazır ' + sayi(s.denendi) : '') + ' · bekliyor ' + sayi(s.bekliyor) +
+        ' · bugün ' + sayi(s.islenen) + '/' + sayi(a.gunluk) + (s.gonderilecek ? ' · kalan yaklaşık ' + sayi(s.kalanIsGunu) + ' iş günü' : '')
       : 'Sırada dosya yok.';
     if (s.duruyor) g.neden.textContent = 'Duruyor; başlanan adım bitiyor.';
-    else if (s.calisiyor) g.neden.textContent = s.simdiki ? s.simdiki.dosyaNo + ' ' + s.adim + '.' : 'Sıradaki dosya ' + sureYaz(s.siradakiSn) + ' sonra.';
+    else if (s.calisiyor) g.neden.textContent = (s.deneme ? 'DENEME, gönderilmez: ' : '') + (s.simdiki ? s.simdiki.dosyaNo + ' ' + s.adim + '.' : 'Sıradaki dosya ' + sureYaz(s.siradakiSn) + ' sonra.');
     else g.neden.textContent = s.durma ? s.durma.metin : '';
-    const iyi = !s.durma || ['BITTI', 'DURAKLATILDI', 'GUNLUK', 'ERTELENEN', 'MESAI'].indexOf(s.durma.kod) !== -1;
+    const iyi = !s.durma || ['BITTI', 'DENEME', 'DURAKLATILDI', 'GUNLUK', 'ERTELENEN', 'MESAI'].indexOf(s.durma.kod) !== -1;
     g.neden.className = 'uht-durum uht-neden' + (s.calisiyor || iyi ? '' : s.durma.kod === 'KONTROL' ? ' uht-dikkat' : ' uht-hata');
-    g.kontrol.hidden = !s.kontrol; g.baslat.hidden = !!s.kontrol;
-    g.baslat.textContent = biten && s.bekliyor ? 'Sürdür' : 'Başlat';
-    g.baslat.disabled = s.calisiyor || !s.bekliyor;
+    g.kontrol.hidden = !s.kontrol; g.baslat.hidden = g.dene.hidden = !!s.kontrol;
+    /* "Sürdür" yalnız bu listenin gönderimi onaylandıysa yazar: denemeden sonra göndermek yine "Başlat"tır */
+    g.baslat.textContent = motor.veri().onaylandi && biten && s.gonderilecek ? 'Sürdür' : 'Başlat';
+    g.baslat.disabled = s.calisiyor || !s.gonderilecek;
+    g.dene.disabled = s.calisiyor || !s.bekliyor;
     g.duraklat.disabled = !s.calisiyor || s.duruyor;
     g.indir.disabled = !biten && !motor.gecmis().length;
     g.temizle.disabled = s.calisiyor || !s.toplam;
     g.dosya.disabled = s.calisiyor;
-    g.dugme.textContent = 'Haciz Talebi' + (s.calisiyor ? ' · çalışıyor' : s.kontrol ? ' · kontrol bekliyor' : '');
+    g.dugme.textContent = 'Haciz Talebi' + (s.deneme ? ' · deniyor' : s.calisiyor ? ' · çalışıyor' : s.kontrol ? ' · kontrol bekliyor' : '');
 
     g.tablo.textContent = '';
     const son = motor.veri().isler.filter(function (i) { return i.durum !== 'bekliyor' || i.not; }).slice(-4).reverse();
