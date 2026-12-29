@@ -40,7 +40,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <div class="kap">
 <a class="geri" href="../">← Büro Araçları</a>
 <h1>Konut Haczi Sorgu</h1>
-<p>Konut haczi talebi gönderilen icra dosyalarını İmza Pro üzerinden UYAP'ta sorgular; sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş kararının sonucunu (haciz kararı onaylanmış mı) ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. İstenirse dosyaya bankalardan gelen haciz cevaplarını da okuyup sonucunu yazar. Yalnız sorgular.</p>
+<p>Konut haczi talebi gönderilen icra dosyalarını UYAP Avukat Portal'da sorgular (doğrudan avukat.uyap.gov.tr'de ya da İmza Pro üzerinden); sürecin hangi adımda olduğunu, icra hukuk mahkemesindeki değişik iş kararının sonucunu (haciz kararı onaylanmış mı) ve talimat dairesinde açılan talimat dosyasının numarasını Excel'e döker. İstenirse dosyaya bankalardan gelen haciz cevaplarını da okuyup sonucunu yazar. Yalnız sorgular.</p>
 </div>
 </header>
 <main class="kap">
@@ -55,7 +55,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <section>
 <h2>Kullanım</h2>
 <ol>
-<li>İmza Pro'ya (imza.co) her zamanki gibi girin; UYAP Avukat ana sayfası açılsın.</li>
+<li>UYAP Avukat Portal'a girin: doğrudan <strong>avukat.uyap.gov.tr</strong> adresinden (e-imza, mobil imza ya da e-Devlet ile) ya da her zamanki gibi İmza Pro'dan (imza.co). Ana sayfa açılsın.</li>
 <li>Yer imleri çubuğundaki <strong>Konut Haczi Sorgu</strong>'ya tıklayın. Sol altta panel açılır.</li>
 <li>Konut haczi talebi gönderilen dosyaların Excel'ini seçin. Başlık satırı gerekmez: bot dosya numarası sütununu ("2026/12345" biçimli hücreler) ve icra dairesi sütununu içerikten bulur. Excel'de daire sütunu yoksa panelde daire adını yazacağınız bir kutu açılır.</li>
 <li>Başlangıç sırasını ve kaç dosya sorgulanacağını seçip <strong>Başlat</strong>'a basın. Dosya başına üç dört istek gider; her dosya yaklaşık 10–20 saniye sürer. Yalnız kararın sonucu gerekiyorsa önce <strong>Yalnız değişik iş kararını sorgula</strong> kutusunu işaretleyin: UYAP'a daha az istek gider (aşağıda anlatılıyor).</li>
@@ -63,6 +63,18 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>Yalnız "haciz kararı onaylanmış mı" sorusunun cevabı gerekiyorsa <strong>Karar listesini indir</strong>. Aynı sorgunun sonuçlarından sade bir Excel üretir; yeniden sorgu yapmaz.</li>
 </ol>
 <p class="not">Sonuçlar tarayıcıda saklanır. UYAP oturumu düşerse yeniden giriş yapıp yer imine tıklayın, aynı Excel'i seçin: bot kaldığı dosyadan devam eder. Baştan sorgulamak için "Kayıtları sil"e basın ya da "Kayıtlı sonucu olanları yeniden sorgulama" kutusunun işaretini kaldırın.</p>
+</section>
+
+<section>
+<h2>UYAP'ta doğrudan ya da İmza Pro'da</h2>
+<p>Bot iki yerde de aynı işi yapar, yer imi aynıdır. Panelin üstündeki "Çalışılan yer" satırı hangisinde olduğunuzu gösterir.</p>
+<ul>
+<li><strong>Sonuçlar girdiğiniz sitenin deposunda saklanır.</strong> İmza Pro'da sorguladığınız dosyaların kaydı avukat.uyap.gov.tr'de görünmez, tersi de öyle. Bir listeye nerede başladıysanız orada bitirin; yoksa dosyalar yeniden sorgulanır.</li>
+<li>Doğrudan UYAP'ta yeniden giriş yapınca sayfa yenilenir ve panel kapanır: yer imine yeniden tıklayıp aynı Excel'i seçin, bot kaldığı dosyadan devam eder.</li>
+<li>UYAP güvenlik kodu isterse bot durur; kodu kendisi girmez. UYAP ekranında elle bir dosya sorgulayın, çıkan kodu girin, sonra botu yeniden başlatın.</li>
+<li>Art arda beş dosyada hata gelirse bot durur: UYAP sorguları geri çeviriyorsa liste boşuna taranmaz.</li>
+<li>Aynı avukat hesabıyla bir yandan İmza Pro'da, bir yandan doğrudan UYAP'ta sorgu yapmayın: UYAP "eş zamanlı sorgulama" uyarısı verir, oturumlardan biri kapanabilir.</li>
+</ul>
 </section>
 
 <section>
@@ -232,14 +244,14 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li>Bot yalnız sorgular: dosya arar, evrak listesini ve yukarıdaki üç evrakı okur; ikinci geçişte taraf bilgisine bakıp kişi adıyla arama yapar; banka sorgusunda bankalardan gelen cevap yazılarını açıp okur. Banka yazılarının metni saklanmaz, yalnız sonucu saklanır. Değişik iş kararından yalnız hüküm cümlesi ile onaylanmayan kararlarda gerekçenin son cümleleri saklanır; 11 haneli numaralar (kimlik no) gizlenir. Talep göndermez, ücret yatırmaz, giriş yapmaz, ücretli sorgu yapmaz.</li>
 <li>İstekler arasında en az 4 saniye bekler (panelden değiştirilebilir, en az 2). UYAP yanıt vermezse artan aralarla üç kez yeniden dener, düzelmezse durur; yanıtsız kalan dosya "bulunamadı" sayılmaz.</li>
-<li>UYAP oturumu kapanırsa ya da güvenlik doğrulaması isterse durur. UYAP belge yerine "eş zamanlı olarak birden fazla sorgulama yapamazsınız" uyarısı verirse belgeyi 6, 12 ve 25 saniye arayla yeniden ister; uyarı sürerse durur.</li>
-<li>Excel ve sonuçlar tarayıcıdan dışarı gönderilmez; sonuçlar yalnız bu tarayıcıda, İmza Pro sayfasının deposunda saklanır. UYAP Sorgu Aracı ya da başka biri aynı hesapla sorgu yaparken çalıştırmayın.</li>
+<li>UYAP oturumu kapanırsa, güvenlik doğrulaması isterse, erişimi kısıtlarsa ya da art arda beş dosyada hata verirse durur; güvenlik kodunu bot girmez. UYAP belge yerine "eş zamanlı olarak birden fazla sorgulama yapamazsınız" uyarısı verirse belgeyi 6, 12 ve 25 saniye arayla yeniden ister; uyarı sürerse durur.</li>
+<li>Excel ve sonuçlar tarayıcıdan dışarı gönderilmez; sonuçlar yalnız bu tarayıcıda, botu açtığınız sayfanın (avukat.uyap.gov.tr ya da İmza Pro) deposunda saklanır. UYAP Sorgu Aracı ya da başka biri aynı hesapla sorgu yaparken çalıştırmayın.</li>
 </ul>
 </section>
 
 </main>
 <footer class="kap">
-<p>Sürüm 1.5.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 1.6.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>

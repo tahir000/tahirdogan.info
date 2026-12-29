@@ -1,7 +1,9 @@
 /*
  * Konut Haczi Sorgu botu (tahirdogan.info/buro/konut-haczi-sorgu)
  *
- * İmza Pro (UYAP Avukat Portal) sayfasında "Konut Haczi Sorgu" yer imiyle açılır. Excel'deki icra
+ * UYAP Avukat Portal'da "Konut Haczi Sorgu" yer imiyle açılır: portalın kendi sayfasında (avukat.uyap.gov.tr)
+ * ya da İmza Pro köprüsünde. Kendi sayfasında istekler kök yola ("/…ajx") gider; İmza Pro'da köprünün yol önekiyle
+ * ve köprü başlıklarıyla (1.6.0'da iki ortam da testlerle sabitlendi). Excel'deki icra
  * dosyalarının evrak listesine bakar; konutta haciz (İİK m.79/a) sürecinin hangi adımda olduğunu,
  * icra hukuk mahkemesindeki değişik iş dosyasını (mahkeme, esas no, karar no, karar tarihi, sonuç)
  * ve talimat dairesinde açılan talimat dosyasının numarasını bulur; sonucu yeni bir Excel olarak verir.
@@ -13,7 +15,8 @@
  * Yalnız sorgular: talep göndermez, ücretli sorgu yapmaz, giriş yapmaz. Veriyi dışarı göndermez;
  * Excel tarayıcıda okunur ve yazılır.
  *
- * UYAP istekleri (25 Kasım 2026'da İmza Pro üzerinden açık oturumda gözlendi):
+ * UYAP istekleri (25 Kasım 2026'da İmza Pro üzerinden açık oturumda gözlendi; uç adları portalın kendi kodunda da aynıdır,
+ * oturum yokken 401 ve "nosessionobject" döner):
  *   avukat_mahkemeleri_sorgula.ajx  { yargiTuru: '2', yargiBirimi: '1101', dosyaKapaliMi }  icra daireleri
  *   search_phrase_detayli.ajx       { dosyaDurumKod: 0 açık | 1 kapalı, dosyaYil, dosyaSira, birimId, birimTuru2: '1101', birimTuru3: '2' }
  *   list_dosya_evraklar.ajx         { dosyaId, pageNumber }  evrak listesi
@@ -41,7 +44,7 @@
   'use strict';
 
   const KH = {};
-  const SURUM = '1.5.0';
+  const SURUM = '1.6.0';
   /* Botun yüklendiği klasör: tarama okuyucu (ocr/) buradan açılır */
   const KLASOR = ((kok.document && kok.document.currentScript && kok.document.currentScript.src) || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
 
@@ -706,16 +709,40 @@
   function dur(kod, mesaj) { const e = new Error(mesaj || kod); e.kod = kod; return e; }
   KH.DURDURAN = DURDURAN;
 
+  /*
+   * Botun açıldığı yer. UYAP Avukat Portal'ın kendi sayfasında (avukat.uyap.gov.tr) istekler kök yola gider ve ek başlık
+   * taşımaz; başka her adres İmza Pro köprüsü sayılır (köprü sunucusunun adresi bürodan büroya değişir).
+   */
+  KH.ortam = function (konum) {
+    konum = konum || {};
+    const uyap = /(^|\.)uyap\.gov\.tr$/.test(String(konum.hostname || '').toLowerCase());
+    return { uyap: uyap, ad: uyap ? 'UYAP Avukat Portal (doğrudan)' : 'İmza Pro', girisSayfasi: uyap && /^\/giris/.test(String(konum.pathname || '')) };
+  };
+  /* Botu durduran hatanın kullanıcıya söylenecek hali; "devam", kaldığı yerden sürdüren düğmenin adıdır. Güvenlik kodunu bot girmez */
+  KH.durmaMesaji = function (hata, devam) {
+    const ne = { OTURUM: 'yeniden giriş yapıp', BAGLANTI: 'biraz sonra', KISIT: 'bir süre bekleyip',
+      CAPTCHA: 'UYAP ekranında elle bir dosya sorgulayın, çıkan güvenlik kodunu girin; sonra' }[hata.kod] || 'biraz sonra';
+    return hata.message + '. Bot durdu; ' + ne + ' ' + (devam ? '"' + devam + '" ile ' : '') + 'kaldığı yerden devam edin (sonuçlar kayıtlı).';
+  };
+  /*
+   * Art arda gelen geçici hatalar: UYAP her isteği aynı hatayla geri çeviriyorsa (sorgu sınırı, yetki, bakım) liste
+   * boşuna taranmaz. Sayaç her dosyadan sonra çağrılır; sınır dolunca true döner. Hatasız dosya sayacı sıfırlar.
+   */
+  KH.HATA_SINIRI = 5;
+  KH.hataSayaci = function (sinir) { let n = 0; return function (gecici) { n = gecici ? n + 1 : 0; return n >= (sinir || KH.HATA_SINIRI); }; };
+  KH.seriMesaji = function (sonHata) { return 'Art arda ' + KH.HATA_SINIRI + ' dosyada hata alındı (son hata: ' + metin(sonHata) + '). Bot durdu; UYAP ekranını kontrol edip kaldığı yerden devam edin (sonuçlar kayıtlı).'; };
+
   KH.baglanti = function (o) {
     o = o || {};
     const getir = o.fetch || kok.fetch.bind(kok);
     const uyu = o.uyu || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-    const uyapMi = /(^|\.)uyap\.gov\.tr$/.test(kok.location.hostname);
+    const konum = o.konum || kok.location || {};
+    const uyapMi = KH.ortam(konum).uyap;
     let onek = o.onek || null, sonIstek = 0, aralik = o.aralik === undefined ? 4000 : o.aralik;
     const birimOnbellek = {};
     function yolOneki() {
-      if (uyapMi) return '/';
       if (onek) return onek;
+      if (uyapMi) return '/';
       try {
         const pencereler = [kok];
         kok.document.querySelectorAll('iframe').forEach(function (f) { try { if (f.contentWindow) pencereler.push(f.contentWindow); } catch (e) { /* başka köken */ } });
@@ -723,11 +750,11 @@
           const g = pencereler[p].performance.getEntriesByType('resource');
           for (let i = g.length - 1; i >= 0; i--) {
             const m = String(g[i].name).match(/^(https?:\/\/[^\/]+)(\/(?:[^\/?#]+\/)*)[A-Za-z0-9_]+\.(?:ajx|uyap)(?:[?#]|$)/);
-            if (m && m[1] === kok.location.origin && !/ptt_barkod/.test(g[i].name)) { onek = m[2]; return onek; }
+            if (m && m[1] === konum.origin && !/ptt_barkod/.test(g[i].name)) { onek = m[2]; return onek; }
           }
         }
       } catch (e) { /* yoksay */ }
-      return '/' + kok.location.host + '/';
+      return '/' + konum.host + '/';
     }
     function basliklar(b) {
       const h = { 'Accept': 'application/json, text/plain, */*', 'Content-Type': 'application/json' };
@@ -1556,6 +1583,7 @@
     k.id = 'kh-kok';
     k.innerHTML = '<button class="kh-x" title="Kapat">×</button><h2>Konut Haczi Sorgu</h2>'
       + '<div>Excel\'deki icra dosyalarının evrak listesine bakar; konut haczi sürecinin adımını, değişik iş kararının sonucunu (onaylandı mı) ve talimat dosya numarasını bulur; banka cevaplarını okur. Yalnız sorgular.</div>'
+      + '<div class="kh-kucuk kh-ortam"></div>'
       + '<label>Excel: <input type="file" accept=".xlsx" class="kh-dosya"></label>'
       + '<label class="kh-daire-s" style="display:none">İcra dairesi (Excel\'de yoksa): <input type="text" class="kh-daire" placeholder="İstanbul Anadolu 2. Banka Alacakları İcra Dairesi"></label>'
       + '<label>Başlangıç sırası <input type="number" class="kh-bas" min="1" value="1"> &nbsp; Kaç dosya <input type="number" class="kh-adet" min="1" value="10"></label>'
@@ -1600,6 +1628,9 @@
       else if (eksik) durum(kayitlar.length + ' dosya okundu; icra dairesi sütunu yok. Daire adını yukarıya yazın.', true);
       else durum(kayitlar.length + ' dosya okundu' + (ks ? ', ' + ks + ' tanesinin sonucu bu tarayıcıda kayıtlı' : '') + (bs ? '; ' + bs + ' tanesinin banka cevapları kayıtlı' : '') + '.');
     };
+    /* Sonuçlar açılan sayfanın deposunda durur: UYAP'ın kendi sayfasında ve İmza Pro'da ayrı ayrı */
+    const yer = KH.ortam(kok.location);
+    $('.kh-ortam').textContent = 'Çalışılan yer: ' + yer.ad + ' · sürüm ' + SURUM + (yer.girisSayfasi ? ' · Önce UYAP\'a giriş yapın, sonra yer imine yeniden tıklayın.' : '');
     $('.kh-x').onclick = function () { k.style.display = 'none'; };
     $('.kh-daire').oninput = function () { if (hucreler) listele(); };
     /* Yalnız karar seçimi tarayıcıda hatırlanır; kutular değişince varsayılan aralık yeniden hesaplanır */
@@ -1669,6 +1700,7 @@
       let ileti = '';
       const bag = KH.baglanti({ aralik: Math.max(2, +$('.kh-ara').value || 4) * 1000, bildir: function (m) { durum(ileti + ' ' + m, true); } });
       let i = 0, yapilan = 0, durdu = '';
+      const seri = KH.hataSayaci();
       for (const y of is) {
         if (durdur) break;
         i++;
@@ -1682,7 +1714,7 @@
           if (ayar.yalnizKarar && eski && eski.isim && s.ozet) s.isim = eski.isim;
         }
         catch (hata) {
-          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = hata.message + '. Bot durdu; ' + (hata.kod === 'BAGLANTI' ? 'biraz sonra' : 'yeniden giriş yapıp') + ' kaldığı yerden devam edin (sonuçlar kayıtlı).'; break; }
+          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = KH.durmaMesaji(hata); break; }
           s = { daire: y.x.daire, no: y.x.no, notlar: [], ozet: null, durum: hata.kod === 'ATLA' ? 'Atlandı' : 'Hata', mesaj: hata.message, gecici: hata.kod !== 'ATLA' };
         }
         s.zaman = new Date().toISOString();
@@ -1690,6 +1722,7 @@
         if (!s.gecici) { sonuclar[y.x.anahtar] = s; depoYaz(sonuclar); }
         yapilan++;
         yaz(y.sira, y.x, s);
+        if (seri(s.gecici)) { durdu = KH.seriMesaji(s.mesaj); break; }
       }
       calisiyor = false;
       dugmeler(false);
@@ -1708,6 +1741,7 @@
       let ileti = '';
       const bag = KH.baglanti({ aralik: Math.max(2, +$('.kh-ara').value || 4) * 1000, bildir: function (m) { durum(ileti + ' ' + m, true); } });
       let i = 0, yapilan = 0, olumlu = 0, durdu = '';
+      const seri = KH.hataSayaci();
       for (const y of is) {
         if (durdur) break;
         i++;
@@ -1716,7 +1750,7 @@
         let b;
         try { b = await KH.bankaSorgula(bag, y.x, { onceki: atla ? bankalar[y.x.anahtar] : null }); }
         catch (hata) {
-          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = hata.message + '. Bot durdu; ' + (hata.kod === 'BAGLANTI' ? 'biraz sonra' : 'yeniden giriş yapıp') + ' "Banka cevaplarını sorgula" ile kaldığı yerden devam edin (sonuçlar kayıtlı).'; break; }
+          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = KH.durmaMesaji(hata, 'Banka cevaplarını sorgula'); break; }
           if (hata.kod === 'PDFYOK') { durdu = hata.message + '.'; break; }
           b = { daire: y.x.daire, no: y.x.no, cevaplar: [], notlar: [], durum: (hata.kod === 'ATLA' ? 'Atlandı: ' : 'Hata: ') + hata.message, gecici: hata.kod !== 'ATLA' };
         }
@@ -1734,6 +1768,7 @@
         if (n.length) { const t = d.createElement('div'); t.className = 'kh-not'; t.textContent = n.join('; '); li.appendChild(t); }
         $('.kh-liste').appendChild(li);
         li.scrollIntoView({ block: 'nearest' });
+        if (seri(b.gecici)) { durdu = KH.seriMesaji(b.durum); break; }
       }
       calisiyor = false;
       dugmeler(false);
@@ -1749,6 +1784,7 @@
       let ileti = '';
       const bag = KH.baglanti({ aralik: Math.max(2, +$('.kh-ara').value || 4) * 1000, bildir: function (m) { durum(ileti + ' ' + m, true); } });
       let i = 0, yapilan = 0, bulunan = 0, durdu = '';
+      const seri = KH.hataSayaci();
       for (const y of is) {
         if (durdur) break;
         i++;
@@ -1757,7 +1793,7 @@
         let im;
         try { im = await KH.talimatAra(bag, y.x, sonuclar[y.x.anahtar]); }
         catch (hata) {
-          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = hata.message + '. Bot durdu; ' + (hata.kod === 'BAGLANTI' ? 'biraz sonra' : 'yeniden giriş yapıp') + ' "Talimatı isimle ara" ile kaldığı yerden devam edin (sonuçlar kayıtlı).'; break; }
+          if (DURDURAN.indexOf(hata.kod) !== -1) { durdu = KH.durmaMesaji(hata, 'Talimatı isimle ara'); break; }
           im = { durum: (hata.kod === 'ATLA' ? 'Atlandı: ' : 'Hata: ') + hata.message, talimatlar: [], notlar: [], gecici: hata.kod !== 'ATLA' };
         }
         im.zaman = new Date().toISOString();
@@ -1773,6 +1809,7 @@
         if (im.notlar.length) { const e = d.createElement('div'); e.className = 'kh-not'; e.textContent = im.notlar.join('; '); li.appendChild(e); }
         $('.kh-liste').appendChild(li);
         li.scrollIntoView({ block: 'nearest' });
+        if (seri(im.gecici)) { durdu = KH.seriMesaji(im.durum); break; }
       }
       calisiyor = false;
       dugmeler(false);
