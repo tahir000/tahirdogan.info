@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   var kok = window, belge = document;
-  var SURUM = "0.1.3";
+  var SURUM = "0.1.4";
 
   /* Yer imine yeniden tıklanırsa dosya ikinci kez çalışmaz, panel açılır */
   if (kok.UyapHacizTalebi) {
@@ -180,7 +180,7 @@
   }
 
   
-  /* ===== okuyucu.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== okuyucu.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * Excel Birleştirme: Excel okuyucu
  *
@@ -532,7 +532,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 
-  /* ===== yazici.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== yazici.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * Excel Birleştirme: Excel yazıcı
  *
@@ -859,13 +859,14 @@
 })(typeof window !== 'undefined' ? window : this);
 
 
-  /* ===== baglanti.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== baglanti.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: İmza Pro bağlantısı
  *
  * Portalın İmza Pro'daki "Haciz Talebine Ekle" ve "Talep Evrakını Hemen Gönder" düğmelerinin attığı isteklerin aynısını
- * aynı sırayla atar. İstek biçimleri 29 Aralık 2026'da portalın ön yüz kodundan okundu; GERÇEK GÖNDERİMLE HENÜZ
- * DENENMEDİ. Bu yüzden motor, her mal türünün ilk gönderiminden sonra durup elle kontrol ister.
+ * aynı sırayla atar. İstek biçimleri 29 Aralık 2026'da portalın ön yüz kodundan okundu; araç haczi aynı gün gerçek
+ * oturumda gönderildi ve kabul edildi. TAŞINMAZ HACZİ HENÜZ GERÇEK GÖNDERİMLE DENENMEDİ: motor, her mal türünün ilk
+ * gönderiminden sonra durup elle kontrol ister.
  *
  * Bir dosyanın adımları:
  *   1. dosyayı bul (açık mı), borçluyu listedeki adla eşle, takibin o borçlu için kesinleştiğine bak
@@ -914,6 +915,8 @@
   const SORGU_OMRU_MS = 2 * 3600000;                 /* denemede yapılan mal sorgusu bu süre içinde gönderimde yeniden kullanılır */
   const YOK_KALIBI = /KAYDI YOK|KAYIT YOK|KAYDI BULUNAMA|KAYIT BULUNAMA|BULUNMAMAKTADIR|BULUNAMAMIŞTIR|BULUNAMADI/;
   const ENGEL_KALIBI = /ERİŞİM(?:İNİZ)?\s+(?:GEÇİCİ\s+OLARAK\s+)?ENGEL|SÖZLEŞME[^.]{0,60}İHLAL|ROBOT\s+YAZILIM/;
+  /* İmza reddi: "Talep evrağı içeriğinde değişiklik yapmadan imzalayıp göndermeniz gerekmektedir." Evrak değişmediği hâlde gelebiliyor; motor.js */
+  const IMZA_KALIBI = /DEĞİŞİKLİK YAPMADAN[^.]{0,40}İMZALA/;
 
   function metin(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
   function buyuk(v) { return metin(v).toLocaleUpperCase('tr'); }
@@ -1286,6 +1289,16 @@
         return talepIcerigi(await udfOku(await baytOku(y)));
       });
     }
+    /* Talep evrakını UYAP'a ürettirir, içini istenenle karşılaştırır. Dönen baytlar olduğu gibi gönderilir */
+    async function evrakUret(h) {
+      const udf = await mesguldeBekle(async function () {
+        return baytOku(await cagri(yolOneki() + UCLAR.evrakHazirla, { method: 'POST', credentials: 'include', headers: basliklar(h.baglam, 'application/json'), body: JSON.stringify({ dosyaId: h.dosya.dosyaId, filename: h.dosya.dosyaNo, kisiKurumId: h.borclu.kisiKurumId, talepBilgileri: JSON.stringify(h.talepler) }) }));
+      });
+      const tasinmazlar = h.talepler.filter(function (t) { return Number(t.talepKodu) === TALEP_KODU.tasinmaz; });
+      const uyusmazlik = evrakUyusmazliklari(await udfOku(udf), { dosyaNo: h.dosya.dosyaNo, borcluAdi: h.borclu.ad, aracSayisi: h.talepler.length - tasinmazlar.length, tasinmazlar: tasinmazlar });
+      if (uyusmazlik.length) throw new Error('UYAP\'ın ürettiği talep evrakı istenenle uyuşmadı, gönderilmedi: ' + uyusmazlik.join('; '));
+      return udf;
+    }
 
     /*
      * Dosyayı gönderime hazırlar. Dönen: { atla, not } (gönderilmeyecek), { ertele, not } (bugün yapılamaz) ya da
@@ -1344,18 +1357,21 @@
       if (!turler.length) return { atla: 'ZATEN_VAR', not: notlar.join(' ') };
 
       const govde = { dosyaId: dosya.dosyaId, kisiKurumId: borclu.kisiKurumId };
-      /* Aynı oturumda az önce (denemede) yapılmış mal sorgusu yinelenmez: ücretsiz hak korunur, denemede görülen mallar istenir */
-      const sorguAnahtari = function (t) { return dosya.dosyaId + '|' + borclu.kisiKurumId + '|' + t; };
-      const eldeki = function (t) { const s = sorgular.get(sorguAnahtari(t)); return s && simdi() - s.an < SORGU_OMRU_MS ? s.sonuc : null; };
+      /*
+       * Aynı oturumda az önce (denemede) yapılmış mal sorgusu yinelenmez: ücretsiz hak korunur, denemede görülen mallar
+       * istenir. UYAP her aramada dosyaya yeni bir kimlik verdiği için anahtara dosyaId konmaz (0.1.3'te bu yüzden tutmuyordu).
+       */
+      const sorguAnahtari = function (t) { return [daireDuzelt(dosya.birimAdi), dosya.dosyaNo, borclu.no, anahtar(borclu.ad), t].join('|'); };
+      const elde = {};
+      turler.forEach(function (t) { const s = sorgular.get(sorguAnahtari(t)); if (s && simdi() - s.an < SORGU_OMRU_MS) elde[t] = s.sonuc; });
       const unut = function () { turler.forEach(function (t) { sorgular.delete(sorguAnahtari(t)); }); };
       const sorgula = async function (t, uc, ek, coz) {
-        const elde = eldeki(t);
-        if (elde) return elde;
+        if (elde[t]) return elde[t];
         const s = coz(await istek(uc, Object.assign({}, ek, govde), baglam));
         sorgular.set(sorguAnahtari(t), { an: simdi(), sonuc: s });
         return s;
       };
-      const gereken = turler.filter(function (t) { return !eldeki(t); }).length;
+      const gereken = turler.filter(function (t) { return !elde[t]; }).length;
       if (gereken) {
         const hak = await istek(UCLAR.bakiye, { dosyaId: dosya.dosyaId }, dosya);
         if (!hak || typeof hak.sorguKalanIslemSayisi !== 'number') throw new Error('Kalan ücretsiz sorgu hakkı okunamadı; ücretli sorgu olmasın diye sorgu yapılmadı');
@@ -1401,13 +1417,14 @@
       if (tutar > (secenek.enCokMasraf || 0)) throw { kod: 'MASRAF', tutar: tutar, adet: talepler.length };
 
       let udf;
-      try {
-        udf = await mesguldeBekle(async function () {
-          return baytOku(await cagri(yolOneki() + UCLAR.evrakHazirla, { method: 'POST', credentials: 'include', headers: basliklar(baglam, 'application/json'), body: JSON.stringify({ dosyaId: dosya.dosyaId, filename: dosya.dosyaNo, kisiKurumId: borclu.kisiKurumId, talepBilgileri: JSON.stringify(talepler) }) }));
-        });
-      } catch (e) { if (!e || !e.kod) unut(); throw e; }
-      const uyusmazlik = evrakUyusmazliklari(await udfOku(udf), { dosyaNo: dosya.dosyaNo, borcluAdi: borclu.ad, aracSayisi: araclar.length, tasinmazlar: tasinmazlar });
-      if (uyusmazlik.length) { unut(); const h = new Error('UYAP\'ın ürettiği talep evrakı istenenle uyuşmadı, gönderilmedi: ' + uyusmazlik.join('; ')); h.evrak = true; throw h; }
+      try { udf = await evrakUret({ dosya: dosya, baglam: baglam, borclu: borclu, talepler: talepler }); }
+      catch (e) {
+        if (e && e.kod) throw e;
+        unut();
+        /* Denemeden kalan mal bilgisi UYAP'ta artık geçmiyor olabilir: dosya bir kez baştan, yeni sorguyla hazırlanır */
+        if (gereken < turler.length) return hazirla(is, secenek);
+        throw e;
+      }
 
       if (kalanTasinmaz) notlar.push(kalanTasinmaz + ' taşınmaz bu talebe sığmadı.');
       if (kalanArac > 0) notlar.push('Sorgu ilk ' + (araclar.length) + ' aracı verdi; ' + kalanArac + ' araç daha var.');
@@ -1419,9 +1436,13 @@
       };
     }
 
+    /* Geri çevrilen talebin evrakını aynı mallarla yeniden ürettirir. Mal sorgusu yapmaz, hiçbir şey göndermez */
+    async function evrakYenile(h) { return Object.assign({}, h, { udf: await evrakUret(h) }); }
+
     /*
      * Talebi gönderir. Dönen sonuc: 'gonderildi' | 'reddedildi' | 'belirsiz'. "belirsiz": istek gitti ama UYAP'ın yanıtı
-     * alınamadı; talep gönderilmiş olabilir. Bu işlev hiçbir koşulda isteği yinelemez.
+     * alınamadı; talep gönderilmiş olabilir. "reddedildi" imza: true ile gelirse UYAP imzayı kabul etmemiştir (an: isteğin
+     * gittiği an). Bu işlev hiçbir koşulda isteği yinelemez.
      */
     async function gonder(h) {
       const evrakTuru = { tur: 'ICR_AVUKAT_PORTAL_HACIZ_TALEP', label: 'Haciz Talebi', mandatory: true, max: 1, ekEvrakMax: 2, sablonTurKodu: '', acceptTypeList: ['.udf', '.UDF'],
@@ -1438,7 +1459,8 @@
 
       const gecen = simdi() - sonIstek;
       if (sonIstek && gecen < aralik) await bekle(aralik - gecen);
-      sonIstek = simdi(); istekSay++;
+      const gidis = sonIstek = simdi();
+      istekSay++;
       let y, ham;
       try {
         const istekSozu = getir(yolOneki() + UCLAR.gonder, { method: 'POST', credentials: 'include', headers: basliklar(h.baglam), body: f });
@@ -1460,7 +1482,11 @@
       if (CAPTCHA_KODLARI.indexOf(kod) !== -1) throw { kod: 'CAPTCHA' };
       if (OTURUM_KODLARI.indexOf(kod) !== -1) throw { kod: 'OTURUM' };
       if (kod === MESGUL_KODU) throw { kod: 'MESGUL' };
-      if (m) { h.unut(); return { sonuc: 'reddedildi', mesaj: m.slice(0, 300) }; }
+      if (m) {
+        const imza = IMZA_KALIBI.test(buyuk(m));
+        if (!imza) h.unut();   /* imza reddinin mallarla ilgisi yok: sorgu sonucu geçerli kalır */
+        return { sonuc: 'reddedildi', imza: imza, an: gidis, mesaj: m.slice(0, 300) };
+      }
       return { sonuc: 'belirsiz', mesaj: 'UYAP gönderime tanınmayan bir yanıt verdi (durum ' + y.status + ').' };
     }
 
@@ -1468,7 +1494,7 @@
     async function gonderildiMi(h) { return evrakDenetle(await evraklariAl(h.dosya), bugunSayisi(simdi())).bugunku > h.bugunku; }
 
     return {
-      ad: 'UYAP Avukat Portal (İmza Pro üzerinden)', sahte: false, hazirla: hazirla, gonder: gonder, gonderildiMi: gonderildiMi,
+      ad: 'UYAP Avukat Portal (İmza Pro üzerinden)', sahte: false, hazirla: hazirla, evrakYenile: evrakYenile, gonder: gonder, gonderildiMi: gonderildiMi,
       aralikAyarla: function (ms) { aralik = Math.max(3000, ms); }, istekSayisi: function () { return istekSay; }
     };
   }
@@ -1481,7 +1507,7 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
-  /* ===== motor.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== motor.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: motor
  *
@@ -1495,6 +1521,9 @@
  * Çifte gönderim kuralı: gönderim isteği atılmadan önce satır "gonderiliyor" diye kaydedilir. O sırada sekme kapanırsa
  * satır açılışta "belirsiz" olur. Belirsiz satır hiçbir koşulda kendiliğinden yeniden gönderilmez. Kayıt yazılamıyorsa
  * gönderilmez, motor durur.
+ *
+ * Kendiliğinden yinelenen tek gönderim, UYAP'ın açıkça imza nedeniyle geri çevirdiğidir: talep oluşmamıştır, evrak
+ * listesine de bakıldıktan sonra bir kez daha gönderilir (yenidenGonder).
  */
 (function (kok) {
   'use strict';
@@ -1506,6 +1535,13 @@
   const ARDARDA_HATA = 3;
   const DOGRULAMA_BEKLEMESI = [20000, 40000];
   const ADIM_MS = 5000;
+  /*
+   * İmza reddinin 29.12.2026'da ölçülen düzeni (on gerçek gönderim): ilk gönderim ve öncekinden en az 76 saniye sonra
+   * gidenler geri çevrildi, 30-46 saniye sonra gidenler kabul edildi; retten sonra gidenler de buna dahil (üçte üç). Olası
+   * neden İmza Pro'da e-imza oturumunun boşta kapanmasıdır, doğrulanmadı. İkinci gönderim kabul görülen aralığa denk
+   * getirilir: evrak, geri çevrilen gönderimden 27 saniye sonra yeniden hazırlanır, en az 3 saniye sonra gönderilir.
+   */
+  const YENIDEN_HAZIRLA_MS = 27000, IMZA_ARASI_SN = 45;
 
   const NEDEN = {
     BITTI: 'Liste bitti.',
@@ -1522,6 +1558,7 @@
     MASRAF: 'Talep için masraf çıktı, gönderilmedi.',
     BELIRSIZ: 'Son gönderimin sonucu belirsiz. UYAP İşlemlerim\'den talebin gidip gitmediğine bakmadan sürdürmeyin.',
     HATA: 'Art arda ' + ARDARDA_HATA + ' dosyada hata oldu. Nedenlerine bakmadan sürdürmeyin.',
+    IMZA: 'UYAP aynı talebi iki kez imza nedeniyle geri çevirdi, öteki dosyalara geçilmedi. İmza Pro\'da elle bir evrak gönderip e-imzanın çalıştığına bakın, sonra listeyi yeniden yükleyip başlatın.',
     KAYIT: 'Kayıt tarayıcıya yazılamadığı için araç durdu; neyin gittiği kaydedilmeden göndermez. Sayfayı yenileyip yeniden deneyin.',
     KILIT: 'Araç başka bir sekmede çalışıyor.'
   };
@@ -1643,6 +1680,54 @@
       else dur(NEDEN[e.kod] ? e.kod : 'HATA', e.message);
     }
 
+    /* Önce kayda "gonderiliyor" yazar, sonra gönderir. null: motor durdu, satır sıraya döndü */
+    async function gonderBir(is, h) {
+      is.durum = 'gonderiliyor'; is.zaman = simdi(); simdikiAdim = 'gönderiliyor';
+      try { await kaydet(); } catch (e) { is.durum = 'bekliyor'; is.zaman = 0; say(-1); throw e; }
+      bildir();
+      try { return await B.gonder(h); }
+      catch (e) {
+        if (e && e.kod) { is.zaman = 0; hataliDurma(is, e); await kaydet(); return null; }
+        return { sonuc: 'belirsiz', mesaj: metin(e && e.message) };
+      }
+    }
+
+    /*
+     * İmza reddinden sonra: evrak listesinde yeni talep oluşmadığına bakar, evrakı yeniden hazırlatır, talebi bir kez daha
+     * gönderir. Dönen sonuç ilk gönderiminki gibi işlenir; null: motor durdu, satırın durumu yazıldı.
+     */
+    async function yenidenGonder(is, h, ret) {
+      const olmadi = function (neden) { return { sonuc: 'reddedildi', mesaj: ret.mesaj + ' ' + neden }; };
+      /* Geri çevrilen talepte ödeme alınıp alınmadığı bilinmiyor */
+      if (h.tutar > 0) return olmadi('Masraflı talep kendiliğinden yeniden gönderilmez.');
+      /* Şu an giden bir istek yok: sayfa bu arada kapanırsa satır belirsiz olmaz, sıraya döner */
+      is.durum = 'hazirlaniyor'; is.zaman = 0; simdikiAdim = 'imza nedeniyle geri çevrildi, yarım dakika içinde yeniden gönderilecek';
+      await kaydet(); bildir();
+      /* İstekler arası bekleme uzun ayarlanmış olsa da ikinci gönderim aynı aralığa yetişir */
+      B.aralikAyarla(SINIR.istekSn[0] * 1000);
+      try {
+        let gitmis = false, yeni = null;
+        try {
+          gitmis = await B.gonderildiMi(h);
+          while (!gitmis && calisiyor && simdi() < ret.an + YENIDEN_HAZIRLA_MS) await bekle(Math.min(ret.an + YENIDEN_HAZIRLA_MS - simdi(), ADIM_MS));
+          if (!gitmis && calisiyor) { await kilit.tazele(); yeni = await B.evrakYenile(h); }
+        } catch (e) {
+          if (e && e.kod) { hataliDurma(is, e); await kaydet(); return null; }
+          return olmadi('Yeniden gönderilemedi: ' + (metin(e && e.message) || 'bilinmeyen hata'));
+        }
+        if (gitmis) {
+          is.durum = 'belirsiz'; is.zaman = ret.an;
+          is.not = 'UYAP talebi geri çevirdiğini bildirdi ama dosyanın evrak listesinde bugün tarihli yeni bir haciz talebi var. UYAP\'tan bakın; araç bu dosyaya yeniden göndermez.';
+          dur('BELIRSIZ', 'Dosya: ' + is.dosyaNo + '.'); await kaydet(); return null;
+        }
+        if (!calisiyor) { is.durum = 'bekliyor'; is.not = 'UYAP ilk gönderimi imza nedeniyle geri çevirdi; yeniden gönderilmeden duraklatıldı.'; say(-1); await kaydet(); return null; }
+        is.not = [h.not, 'UYAP ilk gönderimi imza nedeniyle geri çevirdi, talep yeniden gönderildi.'].filter(Boolean).join(' ');
+        const r = await gonderBir(is, yeni);
+        if (r && r.imza) { r.ara = Math.round((r.an - ret.an) / 1000); r.mesaj += ' İki kez gönderildi (' + r.ara + ' saniye arayla), ikisi de geri çevrildi.'; }
+        return r;
+      } finally { B.aralikAyarla(ayar.istekSn * 1000); }
+    }
+
     async function isle(is) {
       say(1); d.durma = null;
       is.durum = 'hazirlaniyor'; is.not = ''; simdikiAdim = 'hazırlanıyor';
@@ -1670,16 +1755,10 @@
       /* Hazırlık sırasında "Duraklat"a basıldıysa gönderilmez */
       if (!calisiyor) { is.durum = 'bekliyor'; say(-1); await kaydet(); return; }
 
-      is.durum = 'gonderiliyor'; is.araclar = h.araclar; is.tasinmazlar = h.tasinmazlar; is.masraf = h.tutar; is.kalanTasinmaz = h.kalanTasinmaz; is.not = h.not; is.zaman = simdi();
-      simdikiAdim = 'gönderiliyor';
-      try { await kaydet(); } catch (e) { is.durum = 'bekliyor'; is.zaman = 0; say(-1); throw e; }
-      bildir();
-      let r, dogrulama = 'UYAP yanıtı';
-      try { r = await B.gonder(h); }
-      catch (e) {
-        if (e && e.kod) { is.zaman = 0; hataliDurma(is, e); await kaydet(); return; }
-        r = { sonuc: 'belirsiz', mesaj: metin(e && e.message) };
-      }
+      is.araclar = h.araclar; is.tasinmazlar = h.tasinmazlar; is.masraf = h.tutar; is.kalanTasinmaz = h.kalanTasinmaz; is.not = h.not;
+      let r = await gonderBir(is, h), dogrulama = 'UYAP yanıtı';
+      if (r && r.sonuc === 'reddedildi' && r.imza) r = await yenidenGonder(is, h, r);
+      if (!r) return;
       if (r.sonuc === 'belirsiz') {
         simdikiAdim = 'gönderim doğrulanıyor';
         for (const ms of DOGRULAMA_BEKLEMESI) {
@@ -1695,7 +1774,9 @@
         if (yeni.length) { d.kontrol = { id: is.id, dosya: is.daire + ' ' + is.dosyaNo, turler: yeni }; dur('KONTROL', 'Dosya: ' + is.dosyaNo + ' (' + yeni.map(function (t) { return TUR_YAZ[t].toLocaleLowerCase('tr'); }).join(' ve ') + ' haczi).'); }
       } else if (r.sonuc === 'reddedildi') {
         is.durum = 'hata'; is.not = 'UYAP talebi kabul etmedi: ' + r.mesaj; is.zaman = 0;
-        if (++ardArda >= ARDARDA_HATA) dur('HATA');
+        /* İki kez imza reddi: aynı şey öteki dosyalarda da olur, denemeye devam edilmez */
+        if (r.imza) dur('IMZA', 'Dosya: ' + is.dosyaNo + '.' + (r.ara > IMZA_ARASI_SN ? ' İki gönderim arası ' + r.ara + ' saniye sürdü; İmza Pro sekmesi arka planda kaldıysa önde tutun.' : ''));
+        else if (++ardArda >= ARDARDA_HATA) dur('HATA');
       } else { is.durum = 'belirsiz'; is.not = r.mesaj + ' Evrak listesinde de görünmedi. UYAP İşlemlerim\'den bakın; araç bu dosyaya yeniden göndermez.'; dur('BELIRSIZ', 'Dosya: ' + is.dosyaNo + '.'); }
       await kaydet();
     }
@@ -1775,7 +1856,7 @@
     };
   }
 
-  kok.HacizMotoru = { olustur: olustur, isleriCikar: isleriCikar, ayarDuzelt: ayarDuzelt, dosyaSuresi: dosyaSuresi, mesaideMi: mesaideMi, zamanYaz: zamanYaz, para: para, NEDEN: NEDEN, DURUM_ADI: DURUM_ADI, ATLAMA_ADI: ATLAMA_ADI, TUR_YAZ: TUR_YAZ, VARSAYILAN: VARSAYILAN, SINIR: SINIR };
+  kok.HacizMotoru = { olustur: olustur, isleriCikar: isleriCikar, ayarDuzelt: ayarDuzelt, dosyaSuresi: dosyaSuresi, mesaideMi: mesaideMi, zamanYaz: zamanYaz, para: para, NEDEN: NEDEN, DURUM_ADI: DURUM_ADI, ATLAMA_ADI: ATLAMA_ADI, TUR_YAZ: TUR_YAZ, VARSAYILAN: VARSAYILAN, SINIR: SINIR, IMZA_ARASI_SN: IMZA_ARASI_SN };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
@@ -1789,7 +1870,7 @@
   stilEkle();
 
   
-  /* ===== panel.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== panel.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: ekran
  *
@@ -1960,7 +2041,7 @@
     const s = motor.durum(), a = motor.ayar(), odak = document.activeElement;
     if (odak !== g.aralik) g.aralik.value = String(a.aralikSn);
     if (odak !== g.istek) g.istek.value = String(a.istekSn);
-    g.hiz.textContent = 'Bu ayarla bir dosya yaklaşık ' + sureSoz(M.dosyaSuresi(a)) + ' sürer.';
+    g.hiz.textContent = 'Bu ayarla bir dosya yaklaşık ' + sureSoz(M.dosyaSuresi(a)) + ' sürer.' + (M.dosyaSuresi(a) > M.IMZA_ARASI_SN ? ' ' + M.IMZA_ARASI_SN + ' saniyeyi aşınca UYAP her talebi önce geri çevirebilir; araç yarım dakika sonra yeniden gönderir.' : '');
     if (odak !== g.gunluk) g.gunluk.value = String(a.gunluk);
     if (odak !== g.masraf) g.masraf.value = String(a.enCokMasraf);
     const biten = s.toplam - s.bekliyor;

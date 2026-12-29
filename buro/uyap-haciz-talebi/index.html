@@ -52,7 +52,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li><strong>Bu araç UYAP'a gerçek haciz talebi gönderir. Gönderilen talep geri alınamaz.</strong> Talep, İmza Pro'da oturumu açık olan avukatın e-imzasıyla gider; listeyi başlatmadan önce avukat onaylamalıdır.</li>
 <li><strong>Erişim engeli riski vardır.</strong> Avukat Portal sözleşmesinin 4. maddesi robot yazılımla işlem yapmayı yasaklar; UYAP'ın 08.10.2026 duyurusu otomatik ve yoğun kullanımda erişimin kesileceğini söyler. Hiçbir bekleme ayarı engellenmeyeceğinizin güvencesi değildir. Araç otomasyonu gizlemez; engel ya da güvenlik doğrulaması görünce durur ve kendiliğinden yeniden başlamaz.</li>
-<li><strong>Gönderim adımı gerçek oturumda henüz doğrulanmadı.</strong> Evrak hazırlama adımı portalın ürettiği gerçek talep evraklarıyla sınandı (0.1.3), gönderim sahte portalla denendi. Bu yüzden araç, ilk araç haczinden ve ilk taşınmaz haczinden sonra durur ve kontrol ister. İlk kullanımda önce "Yalnız dene"ye basın.</li>
+<li><strong>Taşınmaz haczi gerçek oturumda henüz doğrulanmadı.</strong> Araç haczi gerçek oturumda gönderildi. Araç yine de ilk araç haczinden ve ilk taşınmaz haczinden sonra durur ve kontrol ister. İlk kullanımda önce "Yalnız dene"ye basın.</li>
 </ul>
 </section>
 
@@ -121,7 +121,8 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 </table>
 </div>
 <p>Bir dosya için UYAP'a yaklaşık 9 istek gider; 8 ve 8 saniyede bir dosya yaklaşık 1 dakika 20 saniye sürer. Panel, seçtiğiniz ayarın süresini yazar. Süreler araç çalışırken de değiştirilebilir.</p>
-<p>Büroda başka biri aynı anda işlem yapıyorsa araç 20 saniye bekleyip en çok iki kez yeniden dener, sürerse durur. Gönderim isteğini hiçbir koşulda kendiliğinden yinelemez.</p>
+<p>Büroda başka biri aynı anda işlem yapıyorsa araç 20 saniye bekleyip en çok iki kez yeniden dener, sürerse durur. Sonucu belirsiz bir gönderimi hiçbir koşulda yinelemez.</p>
+<p><strong>İmza reddi (0.1.4):</strong> UYAP, bir dakikadan uzun aradan sonraki ilk talebi "Talep evrağı içeriğinde değişiklik yapmadan imzalayıp göndermeniz gerekmektedir" diye geri çevirebiliyor. Araç bu yanıtı alınca dosyanın evrak listesinde yeni talep oluşmadığına bakar, evrakı yeniden hazırlatır ve yaklaşık yarım dakika sonra talebi bir kez daha gönderir. İkincisi de geri çevrilirse durur. Masraflı talebi kendiliğinden yeniden göndermez. Bir dosyanın süresi 45 saniyeyi aşan ayarlarda bu her dosyada olabilir; istemiyorsanız beklemeleri kısaltın.</p>
 </section>
 
 <section>
@@ -132,7 +133,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>HAZIR (DENEME, GÖNDERİLMEDİ)</td><td>"Yalnız dene" sonucu: dosya gönderime hazır, talep gitmedi.</td></tr>
 <tr><td>GÖNDERİLDİ</td><td>UYAP talebi aldı. Haczin işlendiği anlamına gelmez; birkaç gün sonra şerhi UYAP Sorgu Aracı'nın "Haciz tarihleri" sorgusuyla kontrol edin.</td></tr>
 <tr><td>GÖNDERİLMEDİ</td><td>Denetimlerden birine takıldı; nedeni yazar.</td></tr>
-<tr><td>HATA</td><td>UYAP hata verdi ya da talebi reddetti. Listeyi yeniden yükleyince yeniden denenir.</td></tr>
+<tr><td>HATA</td><td>UYAP hata verdi ya da talebi reddetti; talep gitmedi. Listeyi yeniden yükleyince yeniden denenir.</td></tr>
 <tr><td>BELİRSİZ: ELLE BAKIN</td><td>İstek gitti ama yanıt alınamadı. Talebin gidip gitmediğine UYAP İşlemlerim'den bakın. Araç bu dosyaya bir daha göndermez.</td></tr>
 </table>
 </div>
@@ -153,7 +154,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 
 </main>
 <footer class="kap">
-<p>Sürüm 0.1.3 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 0.1.4 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>
