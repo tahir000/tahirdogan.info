@@ -10,7 +10,7 @@
   const ozet = document.getElementById('ozet'), liste = document.getElementById('sonuc');
 
   
-  /* ===== test/sahte-portal.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== test/sahte-portal.js (eklenti 0.1.4, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: sahte portal
  *
@@ -27,12 +27,18 @@
   function xmlKacis(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function json(v, durum) { return new Response(JSON.stringify(v), { status: durum || 200, headers: { 'Content-Type': 'application/json' } }); }
 
-  /* o: { simdi(), dosyalar: { 'yıl/sıra': {...} }, once(uc, govde, dosya) -> Response | undefined } */
+  /*
+   * o: { simdi(), dosyalar: { 'yıl/sıra': {...} }, once(uc, govde, dosya) -> Response | undefined, imzaOmru, sifreDosyaya }
+   *   imzaOmru (ms): 29.12.2026'da gerçek kullanımda görülen imza reddi. İlk gönderim ve bir öncekinden bu süreden daha
+   *     sonra giden gönderim geri çevrilir.
+   *   sifreDosyaya: şifreli plaka yalnız alındığı aramanın dosya kimliğiyle geçer (gerçekte öyle mi bilinmiyor).
+   */
   function olustur(o) {
     const s = { istekler: [], gonderimler: [], dosyalar: o.dosyalar };
+    let sonImza = 0, arama = 0, acik = null;   /* acik: son aramanın dosyası. Portal her aramada yeni kimlik verir, eskisi geçmez */
     const yaz = kok.ExcelYazici.zipYaz;
     const bugun = function () { const d = new Date(o.simdi()); return iki(d.getDate()) + '/' + iki(d.getMonth() + 1) + '/' + d.getFullYear(); };
-    const bul = function (id) { const no = Object.keys(s.dosyalar).filter(function (k) { return 'id-' + k === id; })[0]; return no ? Object.assign(s.dosyalar[no], { no: no }) : null; };
+    const bul = function (id) { return acik && acik.id === id ? Object.assign(s.dosyalar[acik.no], { no: acik.no }) : null; };
 
     const borcluBul = function (d, id) { return d.borclular.filter(function (b) { return String(b.id) === String(id); })[0] || d.borclular[0]; };
     /*
@@ -42,7 +48,7 @@
     async function talepUdf(d, talepler, borcluId, zip) {
       const b = borcluBul(d, borcluId);
       const satir = talepler.map(function (t, i) {
-        return (i + 1) + '-' + (t.plaka ? String(t.plaka).replace('SIFRELI:', '') + ' plakalı araca HACİZ konulmasını'
+        return (i + 1) + '-' + (t.plaka ? String(t.plaka).replace('SIFRELI:', '').split('@')[0] + ' plakalı araca HACİZ konulmasını'
           : t.il + ' ilindeki, ' + t.ilce + ' ilçesindeki, ' + t.mahalle + ' mahalle/köyündeki, ' + (t.ada ? t.ada + ' numarali adadaki, ' : '') + t.parsel + ' numaralı parsele,  haciz konulmasını');
       }).join(',\n') + ' talep ederim. ';
       const x = '<?xml version="1.0" encoding="UTF-8" ?> \n\n<template format_id="1.8" >\n<content><![CDATA[T.C. il_Ilce ilgiliIcraMudurlugu\'NE dosyaNo borcluBilgisi talepAciklama]]></content><elements ></elements><data><tarih>' + bugun() + '</tarih><il_Ilce>ÖRNEKİL</il_Ilce>' +
@@ -55,10 +61,12 @@
       const d = g.dosyaId ? bul(g.dosyaId) : null;
       const ozel = o.once && await o.once(uc, g, d, s);
       if (ozel) return ozel;
+      if (g.dosyaId && !d) return json({ errorCode: 'SAHTE-1', error: 'Dosya kimliği geçersiz' });
       if (uc === 'avukat_mahkemeleri_sorgula.ajx') return json([{ birimAdi: DAIRE, birimId: 77 }, { birimAdi: 'Örnekköy 1. İcra Dairesi', birimId: 5 }]);
       if (uc === 'search_phrase_detayli.ajx') {
         const no = g.dosyaYil + '/' + g.dosyaSira, x = s.dosyalar[no];
-        return json([x && !!x.kapali === (g.dosyaDurumKod === 1) ? [{ dosyaNo: no, dosyaId: 'id-' + no, dosyaTurKod: x.turKod || 35, dosyaDurum: x.kapali ? 'Kapalı (İnfaz)' : 'Açık' }] : [], 1]);
+        acik = x ? { no: no, id: 'id-' + no + '-' + (++arama) } : null;
+        return json([x && !!x.kapali === (g.dosyaDurumKod === 1) ? [{ dosyaNo: no, dosyaId: acik.id, dosyaTurKod: x.turKod || 35, dosyaDurum: x.kapali ? 'Kapalı (İnfaz)' : 'Açık' }] : [], 1]);
       }
       if (uc === 'dosya_borclu_list.ajx') return json(d.borclular.map(function (b) { return b.kurum ? { kisiKurumId: b.id, turu: 1, kurumDVO: { kurumAdi: b.ad, vergiNo: '1234567890' } } : { kisiKurumId: b.id, turu: 0, kisiTumDVO: { adi: b.ad.split(' ').slice(0, -1).join(' '), soyadi: b.ad.split(' ').slice(-1)[0], tcKimlikNo: b.no || '10000000146' } }; }));
       if (uc === 'getTakibiKesinlesenBorcluListesi_brd.ajx') return json((d.kesin || []).map(function (id) { return { kisiKurumId: id }; }));
@@ -72,7 +80,7 @@
       if (uc === 'borclu_bilgileri_goruntule_egm_brd.ajx') {
         d.hak = (d.hak === undefined ? 5 : d.hak) - 1;
         const araclar = borcluBul(d, g.kisiKurumId).araclar || d.araclar || [];
-        return json({ hasError: false, sorguSonucDVO: { aracBilgileri: { aracSayisi: araclar.length, aracList: araclar.map(function (p) { return { plaka: p.slice(0, 2) + '****' + p.slice(-2), plakaSifreli: 'SIFRELI:' + p, marka: 'ÖRNEKMARKA', model: '2020', ticariAd: 'TİP ' + p.slice(-2), renk: 'BEYAZ', cins: 'OTOMOBİL' }; }) } } });
+        return json({ hasError: false, sorguSonucDVO: { aracBilgileri: { aracSayisi: araclar.length, aracList: araclar.map(function (p) { return { plaka: p.slice(0, 2) + '****' + p.slice(-2), plakaSifreli: 'SIFRELI:' + p + (o.sifreDosyaya ? '@' + g.dosyaId : ''), marka: 'ÖRNEKMARKA', model: '2020', ticariAd: 'TİP ' + p.slice(-2), renk: 'BEYAZ', cins: 'OTOMOBİL' }; }) } } });
       }
       if (uc === 'borclu_bilgileri_goruntule_takbis.ajx') {
         d.hak = (d.hak === undefined ? 5 : d.hak) - 1;
@@ -83,11 +91,16 @@
       if (uc === 'getPortalAvukatTalepList.ajx') return json([
         { talepKodu: 0, talepAdi: 'Araç Haczi Talebi', talepMasrafi: d.masraf || 0, grupKodu: 0 }, { talepKodu: 1, talepAdi: 'Maaş Haczi Talebi', talepMasrafi: 0, grupKodu: 0 }, { talepKodu: 2, talepAdi: 'Gayrimenkul Haczi Talebi', talepMasrafi: d.masraf || 0, grupKodu: 0 }]);
       if (uc === 'getAracHacziParams_brd.ajx') return json([{ name: 'Haciz', value: 0 }, { name: 'Rehnin Paraya Çevrilmesi', value: 9 }]);
-      if (uc === 'getIcraTalepEvrakHazirla.uyap') { const t = JSON.parse(g.talepBilgileri); return talepUdf(d, d.evrakEksik ? t.slice(1) : d.evrakFazla ? t.concat(t[0]) : t, g.kisiKurumId, d.evrakZip); }
+      if (uc === 'getIcraTalepEvrakHazirla.uyap') { const t = JSON.parse(g.talepBilgileri); if (o.sifreDosyaya && t.some(function (x) { return x.plaka && x.plaka.split('@')[1] !== g.dosyaId; })) return json({ errorCode: 'SAHTE-2', error: 'Plaka bilgisi çözülemedi' }); return talepUdf(d, d.evrakEksik ? t.slice(1) : d.evrakFazla ? t.concat(t[0]) : t, g.kisiKurumId, d.evrakZip); }
       if (uc === 'avukatIcraTalepEvrakiGonder.ajx') {
         const talepler = JSON.parse(g.talepBilgileri);
-        s.gonderimler.push({ an: o.simdi(), no: d.no, form: g, talepler: talepler });
-        if (d.gonderim !== 'red' && d.gonderim !== 'kayip') d.evraklar.unshift({ tur: 'Avukat Portal Haciz Talebi', tarih: bugun(), talepler: talepler, borcluId: g.kisiKurumId });
+        /* 'imza': her gönderim imza nedeniyle geri çevrilir. 'imza-gitti': öyle bildirilir ama talep dosyaya girer */
+        const imzaRet = /^imza/.test(d.gonderim || '') || (!!o.imzaOmru && (!sonImza || o.simdi() - sonImza > o.imzaOmru));
+        sonImza = o.simdi();
+        const kabul = imzaRet ? d.gonderim === 'imza-gitti' : d.gonderim !== 'red' && d.gonderim !== 'kayip';
+        s.gonderimler.push({ an: o.simdi(), no: d.no, form: g, talepler: talepler, kabul: kabul });
+        if (kabul) d.evraklar.unshift({ tur: 'Avukat Portal Haciz Talebi', tarih: bugun(), talepler: talepler, borcluId: g.kisiKurumId });
+        if (imzaRet) return json({ type: 'error', message: 'Talep evrağı içeriğinde değişiklik yapmadan imzalayıp göndermeniz gerekmektedir.' });
         if (d.gonderim === 'red') return json({ type: 'error', message: 'Dosya durumu talebe uygun değil.' });
         if (d.gonderim === 'kayip' || d.gonderim === 'yanitsiz') return new Response('[Fiddler] ReadResponse() failed', { status: 504 });
         return json({ type: 'success', message: 'Evrak gönderildi. <b>İş emri no: 90000' + s.gonderimler.length + '</b>' });
@@ -111,7 +124,7 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
-  /* ===== test/test.js (eklenti 0.1.3, değiştirilmeden) ===== */
+  /* ===== test/test.js (eklenti 0.1.4, değiştirilmeden) ===== */
   function eklentiTesti(require, process, console) {
 /*
  * UYAP Haciz Talebi: testler
@@ -143,7 +156,7 @@ const PAZARTESI = new Date(2030, 0, 7, 10, 0, 0).getTime();
 function kurulum(dosyalar, o) {
   o = o || {};
   const saat = { an: o.an || PAZARTESI }, kayit = { durum: null, gecmis: null, adimlar: [] };
-  const portal = o.portal || P.olustur({ simdi: function () { return saat.an; }, dosyalar: dosyalar, once: o.once });
+  const portal = o.portal || P.olustur({ simdi: function () { return saat.an; }, dosyalar: dosyalar, once: o.once, imzaOmru: o.imzaOmru, sifreDosyaya: o.sifreDosyaya });
   const bekle = async function (ms) { saat.an += ms; if (o.beklerken) o.beklerken(saat); };
   const baglanti = H.gercek({ fetch: portal.fetch, taban: P.ONEK, konum: { host: 'sahte:3000' }, simdi: function () { return saat.an; }, bekle: bekle, sureSiniri: function () { return new Promise(function () {}); } });
   const motor = M.olustur({
@@ -197,7 +210,7 @@ const testler = {
     const f = k.portal.gonderimler[0].form, t = k.portal.gonderimler[0].talepler;
     esit('talep satırları portalın alanlarıyla', t.map(function (x) { return [x.id, x.talepKodu, x.talepAdi, x.sorguId, x.plaka, x.plakaYildizli, x.hacizSerhi, x.hacizSerhiText, x.masraf, x.fields.length]; }),
       [[0, 0, 'Araç Haczi Talebi', 0, 'SIFRELI:34ABC123', '34****23', 0, 'Haciz', 0, 2], [1, 0, 'Araç Haczi Talebi', 0, 'SIFRELI:06DNM45', '06****45', 0, 'Haciz', 0, 2]]);
-    esit('form alanları', [f.dosyaId, f.kisiKurumId, f.tutar, f.talepGrupId, 'odemeTipi' in f, JSON.parse(f.items)[0].tur, JSON.parse(f.items)[0].fileId, f.file_1.name], ['id-2030/1', '501', '0', '0', false, 'ICR_AVUKAT_PORTAL_HACIZ_TALEP', 1, 'Talep.udf']);
+    esit('form alanları', [f.dosyaId, f.kisiKurumId, f.tutar, f.talepGrupId, 'odemeTipi' in f, JSON.parse(f.items)[0].tur, JSON.parse(f.items)[0].fileId, f.file_1.name], ['id-2030/1-1', '501', '0', '0', false, 'ICR_AVUKAT_PORTAL_HACIZ_TALEP', 1, 'Talep.udf']);
     esit('gönderilen dosya portalın verdiği evrak (düz XML)', new TextDecoder().decode(f.__bayt.slice(0, 5)), '<?xml');
     const b = k.portal.istekler.filter(function (x) { return x.uc === GONDER; })[0].basliklar;
     esit('denetim başlıkları', [b['X-Dosya-No'], b['X-Birim-Id'], decodeURIComponent(b['X-Borclu']), 'Content-Type' in b], ['2030%2F1', '77', 'AYŞE ÖRNEKSOY - 10000000146', false]);
@@ -328,6 +341,75 @@ const testler = {
     esit('üç saat sonra sorgu yenilenir', [y.portal.gonderimler.length, say(y, EGM)], [1, 2]);
     const n = kurulum(D(), { durum: ONAYLI, once: async function (u) { if (u === EGM) n.motor.duraklat(); } }); n.motor.yukle([is('2030/54')]); await n.motor.baslat(true);
     esit('denemede duraklatma', [say(n, GONDER), n.motor.durum().durma.kod], [0, 'DURAKLATILDI']);
+    /* Denemenin mal bilgisi gönderimde geçmezse dosya yeni sorguyla baştan hazırlanır; hak kalmadıysa ertelenir, ücretli sorgu yapılmaz */
+    const eski = async function (hak) {
+      const e = kurulum({ '2030/55': dosya({ araclar: ['34ABC123'], hak: hak }) }, { durum: ONAYLI, sifreDosyaya: true });
+      e.motor.yukle([is('2030/55')]); await e.motor.baslat(true); await e.motor.baslat();
+      return [ilk(e).durum, e.portal.gonderimler.length, say(e, EGM), e.motor.durum().durma.kod];
+    };
+    esit('denemeden kalan plaka geçmezse sorgu bir kez yenilenir', await eski(5), ['gonderildi', 1, 2, 'BITTI']);
+    esit('hak kalmadıysa ertesi güne kalır', await eski(1), ['bekliyor', 0, 1, 'ERTELENEN']);
+    /* Altı borçlu, günde beş hak: denemede yapılan sorgular gönderimde yinelenmez, kalanlar ertesi gün gider */
+    const T = [[1, 't'], [2, 'at'], [3, 'at'], [4, 't'], [5, 'at'], [6, 't']], alti = T.map(function (t) { return { id: t[0], ad: 'ÖRNEK' + 'ABCDEF'[t[0] - 1] + ' DENEMEOĞLU', no: '1000000001' + t[0], araclar: ['34ABC20' + t[0]], tasinmazlar: [{ ada: 5, parsel: 7, tasinmazId: 77 }] }; });
+    const c = kurulum({ '2030/63': { borclular: alti, kesin: [1, 2, 3, 4, 5, 6], evraklar: [], hak: 5 } }, { durum: ONAYLI, imzaOmru: 60000, ayar: { aralikSn: 3, istekSn: 3 } });
+    c.motor.yukle(T.map(function (t) { return is('2030/63', t[1] === 'at' ? ['arac', 'tasinmaz'] : ['tasinmaz'], alti[t[0] - 1].ad); }));
+    const giden = function () { return c.portal.gonderimler.filter(function (g) { return g.kabul; }).map(function (g) { return g.form.kisiKurumId; }).join(''); };
+    await c.motor.baslat(true); await c.motor.baslat();
+    esit('çok borçlu: ilk gün denemede hazırlanan üç borçlu ek sorgusuz gider', [giden(), say(c, EGM) + say(c, TAKBIS), c.motor.durum().durma.kod], ['123', 5, 'ERTELENEN']);
+    c.saat.an += 24 * 3600000; c.portal.dosyalar['2030/63'].hak = 5; await c.motor.baslat();
+    esit('çok borçlu: kalan üçü ertesi gün gider', [giden(), say(c, EGM) + say(c, TAKBIS), c.motor.durum().durma.kod], ['123456', 9, 'BITTI']);
+  },
+  async 'imza reddi: geri çevrilen talep bir kez daha gönderilir'() {
+    const say = function (k, u) { return k.uclar().filter(function (x) { return x === u; }).length; }, HAZIRLA = 'getIcraTalepEvrakHazirla.uyap', EVRAKLAR = 'list_dosya_evraklar.ajx';
+    const hazir = function (n, o, dosyaEk) {
+      const D = {}, L = []; for (let i = 1; i <= n; i++) { D['2030/' + (300 + i)] = dosya(Object.assign({ araclar: ['34ABC' + (300 + i)] }, dosyaEk)); L.push(is('2030/' + (300 + i))); }
+      const k = kurulum(D, Object.assign({ durum: ONAYLI, imzaOmru: 60000 }, o)); k.motor.yukle(L); return k;
+    };
+    const kos = async function (n, o, dosyaEk) { const k = hazir(n, o, dosyaEk); await k.motor.baslat(); return k; };
+    const sira = function (k) { return k.portal.gonderimler.map(function (g) { return g.no.slice(-1) + (g.kabul ? '+' : '-'); }).join(' '); };
+    /* Geri çevrilen gönderim ile ikincisi arasındaki süreler */
+    const aralar = function (k) { return k.portal.gonderimler.map(function (g, i, l) { return i && !l[i - 1].kabul && l[i - 1].no === g.no ? (g.an - l[i - 1].an) / 1000 : null; }).filter(function (x) { return x !== null; }); };
+    const uygun = function (k) { return aralar(k).every(function (x) { return x >= 30 && x <= 46; }); };
+
+    const a = await kos(4, { ayar: { aralikSn: 3, istekSn: 3 } });
+    esit('hızlı ayar: yalnız ilk gönderim geri çevrilir, yeniden gidince kabul edilir', [sira(a), a.motor.durum().durma.kod, a.motor.durum().gonderildi], ['1- 1+ 2+ 3+ 4+', 'BITTI', 4]);
+    esit('ikinci gönderim: önce evrak listesine bakılır, evrak yeniden hazırlanır, mal sorgusu yapılmaz', [say(a, EGM), say(a, HAZIRLA), say(a, EVRAKLAR), a.uclar().slice(a.uclar().indexOf(GONDER)).slice(0, 4)], [4, 5, 5, [GONDER, EVRAKLAR, HAZIRLA, GONDER]]);
+    esit('her gönderimden önce kayda yazılır; arada satır hazırlanıyor görünür', a.kayit.adimlar.map(function (x) { return x.split(',')[0]; }).filter(function (x, i, l) { return x !== l[i - 1]; }), ['hazirlaniyor', 'gonderiliyor', 'hazirlaniyor', 'gonderiliyor', 'gonderildi']);
+    esit('dosya başına tek kayıt, not yazılır', [a.motor.gecmis().length, /geri çevirdi, talep yeniden gönderildi/.test(ilk(a).not), a.motor.veri().isler[1].not], [4, true, '']);
+    const b = await kos(3), c = await kos(2, { ayar: { aralikSn: 1800, istekSn: 60 } });
+    esit('yavaş ayarlarda her dosya önce geri çevrilir, sonra kabul edilir', [sira(b), sira(c)], ['1- 1+ 2- 2+ 3- 3+', '1- 1+ 2- 2+']);
+    dogru('ikinci gönderim her ayarda ilkinden 30-46 saniye sonra gider (' + [a, b, c].map(aralar).join(' | ') + ')', uygun(a) && uygun(b) && uygun(c) && aralar(c).length === 2);
+    esit('ayarlanan istek aralığı sonraki dosyada geri gelir', (function () { const l = c.portal.istekler, i = l.map(function (x) { return x.uc; }).lastIndexOf('dosya_borclu_list.ajx'); return (l[i].an - l[i - 1].an) / 1000; })(), 60);
+
+    const d = await kos(3, {}, { gonderim: 'imza' });
+    esit('ikincisi de geri çevrilirse durur, öteki dosyalara geçmez', [sira(d), d.motor.veri().isler.map(function (i) { return i.durum; }), d.motor.durum().durma.kod, /İki kez gönderildi \(3\d saniye arayla\)/.test(ilk(d).not), /arka planda/.test(d.motor.durum().durma.metin)], ['1- 1-', ['hata', 'bekliyor', 'bekliyor'], 'IMZA', true, false]);
+    const yavas = await kos(2, { beklerken: function (saat) { saat.an += 60000; } });
+    esit('zamanlayıcı yavaşlayıp ikinci gönderim gecikirse nedeni söylenir', [sira(yavas), yavas.motor.durum().durma.kod, /arka planda/.test(yavas.motor.durum().durma.metin)], ['1- 1-', 'IMZA', true]);
+    const e = await kos(2, {}, { gonderim: 'red' });
+    esit('başka nedenle ret yinelenmez', [e.portal.gonderimler.length, sira(e), e.motor.veri().isler.map(function (i) { return i.durum; })], [4, '1- 1- 2- 2-', ['hata', 'hata']]);
+    const f = await kos(2, {}, { gonderim: 'imza-gitti' });
+    esit('ret denip evrak listesinde talep görünüyorsa yeniden gönderilmez, durur', [f.portal.gonderimler.length, ilk(f).durum, f.motor.durum().durma.kod, f.motor.yukle([is('2030/301')]).gonderilmis], [1, 'belirsiz', 'BELIRSIZ', 1]);
+    const g = await kos(1, { ayar: { enCokMasraf: 10 } }, { masraf: 5 });
+    esit('masraflı talep yeniden gönderilmez', [g.portal.gonderimler.length, ilk(g).durum, /Masraflı talep/.test(ilk(g).not)], [1, 'hata', true]);
+
+    /* Aradaki adımlardan biri bozulursa ikinci gönderim yapılmaz */
+    const bozuk = async function (uc, cevap) { let k; k = hazir(1, { once: async function (u) { if (u === uc && k.portal.gonderimler.length === 1) return cevap(); } }); await k.motor.baslat(); return [k.portal.gonderimler.length, ilk(k).durum, k.motor.durum().durma.kod, k.motor.durum().islenen]; };
+    esit('evrak listesi okunamadı', await bozuk(EVRAKLAR, function () { return new Response('{}'); }), [1, 'hata', 'BITTI', 1]);
+    esit('evrak yeniden hazırlanamadı', await bozuk(HAZIRLA, function () { return new Response('Talep oluşturulamadı'); }), [1, 'hata', 'BITTI', 1]);
+    esit('oturum kapandı: satır sıraya döner', await bozuk(HAZIRLA, function () { return new Response('nosessionobject'); }), [1, 'bekliyor', 'OTURUM', 0]);
+    const h = hazir(1, { once: async function (u) { if (u === HAZIRLA && h.portal.gonderimler.length === 1) h.portal.dosyalar['2030/301'].evrakNo = '2030/999'; } }); await h.motor.baslat();
+    esit('yeniden hazırlanan evrak istenenle uyuşmuyorsa gönderilmez', [h.portal.gonderimler.length, ilk(h).durum, /dosya numarası tutmuyor/.test(ilk(h).not)], [1, 'hata', true]);
+
+    /* Beklerken duraklatma ve sayfanın kapanması */
+    let bir = true, ara = null;
+    const j = hazir(1, { beklerken: function () { if (j.portal.gonderimler.length === 1 && bir) { bir = false; ara = JSON.parse(JSON.stringify(j.kayit.durum)); j.motor.duraklat(); } } }); await j.motor.baslat();
+    esit('beklerken duraklatılırsa gönderilmez, satır sıraya döner', [j.portal.gonderimler.length, ilk(j).durum, j.motor.durum().durma.kod, j.motor.durum().islenen], [1, 'bekliyor', 'DURAKLATILDI', 0]);
+    await j.motor.baslat(); esit('sürdürünce gider', [ilk(j).durum, j.portal.gonderimler.filter(function (x) { return x.kabul; }).length], ['gonderildi', 1]);
+    esit('beklerken sayfa kapanırsa satır belirsiz olmaz, sıraya döner', [ara.isler[0].durum, kurulum({}, { durum: ara }).motor.veri().isler[0].durum], ['hazirlaniyor', 'bekliyor']);
+
+    /* İkinci gönderimin yanıtı kaybolursa üçüncüsü yapılmaz */
+    const l = await kos(1, {}, { gonderim: 'yanitsiz' }), m = await kos(1, {}, { gonderim: 'kayip' });
+    esit('ikinci gönderim yanıtsız ama gitmiş; ikinci gönderim kayıp', [[l.portal.gonderimler.length, ilk(l).durum, ilk(l).dogrulama], [m.portal.gonderimler.length, ilk(m).durum, m.motor.durum().durma.kod]], [[2, 'gonderildi', 'Evrak listesi'], [2, 'belirsiz', 'BELIRSIZ']]);
   },
   async 'son yüklenen liste geçerlidir'() {
     const D = {}; ['56', '57', '58', '59'].forEach(function (n) { D['2030/' + n] = dosya({ araclar: ['34ABC1' + n] }); });
