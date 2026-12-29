@@ -10,7 +10,7 @@
   const ozet = document.getElementById('ozet'), liste = document.getElementById('sonuc');
 
   
-  /* ===== test/sahte-portal.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== test/sahte-portal.js (eklenti 0.1.3, değiştirilmeden) ===== */
 /*
  * UYAP Haciz Talebi: sahte portal
  *
@@ -34,16 +34,21 @@
     const bugun = function () { const d = new Date(o.simdi()); return iki(d.getDate()) + '/' + iki(d.getMonth() + 1) + '/' + d.getFullYear(); };
     const bul = function (id) { const no = Object.keys(s.dosyalar).filter(function (k) { return 'id-' + k === id; })[0]; return no ? Object.assign(s.dosyalar[no], { no: no }) : null; };
 
-    /* Gerçek talep evrakının kalıbı: şablon + değerler <data> bölümünde */
-    async function talepUdf(d, talepler) {
-      const b = d.borclular[0];
+    const borcluBul = function (d, id) { return d.borclular.filter(function (b) { return String(b.id) === String(id); })[0] || d.borclular[0]; };
+    /*
+     * Gerçek talep evrakının kalıbı: şablon + değerler <data> bölümünde. Portal yeni hazırladığı talebi düz XML verir
+     * (evrakZip dışında), dosyadaki imzalı evrakı zip verir.
+     */
+    async function talepUdf(d, talepler, borcluId, zip) {
+      const b = borcluBul(d, borcluId);
       const satir = talepler.map(function (t, i) {
         return (i + 1) + '-' + (t.plaka ? String(t.plaka).replace('SIFRELI:', '') + ' plakalı araca HACİZ konulmasını'
           : t.il + ' ilindeki, ' + t.ilce + ' ilçesindeki, ' + t.mahalle + ' mahalle/köyündeki, ' + (t.ada ? t.ada + ' numarali adadaki, ' : '') + t.parsel + ' numaralı parsele,  haciz konulmasını');
       }).join(',\n') + ' talep ederim. ';
-      const x = '<?xml version="1.0" encoding="UTF-8" ?> <template format_id="1.8" ><content><![CDATA[T.C. il_Ilce ilgiliIcraMudurlugu\'NE dosyaNo borcluBilgisi talepAciklama]]></content><elements ></elements><data><tarih>' + bugun() + '</tarih><il_Ilce>ÖRNEKİL</il_Ilce>' +
-        '<ilgiliIcraMudurlugu>' + xmlKacis(DAIRE) + '</ilgiliIcraMudurlugu><dosyaNo>' + (d.evrakNo || d.no) + ' ESAS</dosyaNo><borcluBilgisi>' + xmlKacis(b.ad) + ', 10000000146, ÖRNEK oğlu/kızı, 01/01/1980 doğum tarihli;</borcluBilgisi><talepAciklama>' + xmlKacis(satir) + '</talepAciklama><tarih></tarih></data></template>';
-      return new Response(await yaz([['content.xml', new TextEncoder().encode(x)]], true));
+      const x = '<?xml version="1.0" encoding="UTF-8" ?> \n\n<template format_id="1.8" >\n<content><![CDATA[T.C. il_Ilce ilgiliIcraMudurlugu\'NE dosyaNo borcluBilgisi talepAciklama]]></content><elements ></elements><data><tarih>' + bugun() + '</tarih><il_Ilce>ÖRNEKİL</il_Ilce>' +
+        '<ilgiliIcraMudurlugu>' + xmlKacis(DAIRE) + '</ilgiliIcraMudurlugu><dosyaNo>' + (d.evrakNo || d.no) + ' ESAS</dosyaNo><borcluBilgisi>' + xmlKacis(b.ad) + ', ' + (b.no || '10000000146') + ', ÖRNEK oğlu/kızı, 01/01/1980 doğum tarihli;</borcluBilgisi><talepAciklama>' + xmlKacis(satir) + '</talepAciklama><tarih></tarih></data></template>';
+      const bayt = new TextEncoder().encode(d.evrakYarim ? x.slice(0, -40) : x);
+      return new Response(zip ? await yaz([['content.xml', bayt]], true) : bayt);
     }
 
     async function cevapla(uc, g, url) {
@@ -55,32 +60,34 @@
         const no = g.dosyaYil + '/' + g.dosyaSira, x = s.dosyalar[no];
         return json([x && !!x.kapali === (g.dosyaDurumKod === 1) ? [{ dosyaNo: no, dosyaId: 'id-' + no, dosyaTurKod: x.turKod || 35, dosyaDurum: x.kapali ? 'Kapalı (İnfaz)' : 'Açık' }] : [], 1]);
       }
-      if (uc === 'dosya_borclu_list.ajx') return json(d.borclular.map(function (b) { return b.kurum ? { kisiKurumId: b.id, turu: 1, kurumDVO: { kurumAdi: b.ad, vergiNo: '1234567890' } } : { kisiKurumId: b.id, turu: 0, kisiTumDVO: { adi: b.ad.split(' ').slice(0, -1).join(' '), soyadi: b.ad.split(' ').slice(-1)[0], tcKimlikNo: '10000000146' } }; }));
+      if (uc === 'dosya_borclu_list.ajx') return json(d.borclular.map(function (b) { return b.kurum ? { kisiKurumId: b.id, turu: 1, kurumDVO: { kurumAdi: b.ad, vergiNo: '1234567890' } } : { kisiKurumId: b.id, turu: 0, kisiTumDVO: { adi: b.ad.split(' ').slice(0, -1).join(' '), soyadi: b.ad.split(' ').slice(-1)[0], tcKimlikNo: b.no || '10000000146' } }; }));
       if (uc === 'getTakibiKesinlesenBorcluListesi_brd.ajx') return json((d.kesin || []).map(function (id) { return { kisiKurumId: id }; }));
       if (uc === 'dosya_icra_kesinlesme_bilgileri_brd.ajx') return json({ basarilimi: !!d.tekKesin });
       if (uc === 'list_dosya_evraklar.ajx') return json({ pageTotal: 1, tumEvraklar: { grup: d.evraklar.map(function (e, i) { return { tur: e.tur, onaylandigiTarih: e.tarih, evrakId: 'ev' + i }; }) } });
       if (uc === 'view_document_brd.uyap') {
         const q = new URLSearchParams(url.split('?')[1]), x = bul(q.get('dosyaId')), e = x.evraklar[+q.get('evrakId').slice(2)];
-        return e.talepler ? talepUdf(x, e.talepler) : new Response('bozuk');
+        return e.talepler ? talepUdf(x, e.talepler, e.borcluId, true) : new Response('bozuk');
       }
       if (uc === 'ws_sorgu_bakiyesi.ajx') return json({ sorguKalanIslemSayisi: d.hak === undefined ? 5 : d.hak });
       if (uc === 'borclu_bilgileri_goruntule_egm_brd.ajx') {
         d.hak = (d.hak === undefined ? 5 : d.hak) - 1;
-        return json({ hasError: false, sorguSonucDVO: { aracBilgileri: { aracSayisi: (d.araclar || []).length, aracList: (d.araclar || []).map(function (p) { return { plaka: p.slice(0, 2) + '****' + p.slice(-2), plakaSifreli: 'SIFRELI:' + p, marka: 'ÖRNEKMARKA', model: '2020', ticariAd: 'TİP ' + p.slice(-2), renk: 'BEYAZ', cins: 'OTOMOBİL' }; }) } } });
+        const araclar = borcluBul(d, g.kisiKurumId).araclar || d.araclar || [];
+        return json({ hasError: false, sorguSonucDVO: { aracBilgileri: { aracSayisi: araclar.length, aracList: araclar.map(function (p) { return { plaka: p.slice(0, 2) + '****' + p.slice(-2), plakaSifreli: 'SIFRELI:' + p, marka: 'ÖRNEKMARKA', model: '2020', ticariAd: 'TİP ' + p.slice(-2), renk: 'BEYAZ', cins: 'OTOMOBİL' }; }) } } });
       }
       if (uc === 'borclu_bilgileri_goruntule_takbis.ajx') {
         d.hak = (d.hak === undefined ? 5 : d.hak) - 1;
-        if (!(d.tasinmazlar || []).length) return json({ hasError: true, sorguSonucDVO: 'Kişiye ait taşınmaz kaydı yok.' });
-        return json({ hasError: false, sorguSonucDVO: d.tasinmazlar.map(function (t) { return { tasinmazDVO: Object.assign({ il: 'ÖRNEKİL', ilce: 'ÖRNEKİLÇE', mahalle: 'DENEME M', nitelik: 'TARLA', bagimsizBolum: null }, t) }; }) });
+        const tasinmazlar = borcluBul(d, g.kisiKurumId).tasinmazlar || d.tasinmazlar || [];
+        if (!tasinmazlar.length) return json({ hasError: true, sorguSonucDVO: 'Kişiye ait taşınmaz kaydı yok.' });
+        return json({ hasError: false, sorguSonucDVO: tasinmazlar.map(function (t) { return { tasinmazDVO: Object.assign({ il: 'ÖRNEKİL', ilce: 'ÖRNEKİLÇE', mahalle: 'DENEME M', nitelik: 'TARLA', bagimsizBolum: null }, t) }; }) });
       }
       if (uc === 'getPortalAvukatTalepList.ajx') return json([
         { talepKodu: 0, talepAdi: 'Araç Haczi Talebi', talepMasrafi: d.masraf || 0, grupKodu: 0 }, { talepKodu: 1, talepAdi: 'Maaş Haczi Talebi', talepMasrafi: 0, grupKodu: 0 }, { talepKodu: 2, talepAdi: 'Gayrimenkul Haczi Talebi', talepMasrafi: d.masraf || 0, grupKodu: 0 }]);
       if (uc === 'getAracHacziParams_brd.ajx') return json([{ name: 'Haciz', value: 0 }, { name: 'Rehnin Paraya Çevrilmesi', value: 9 }]);
-      if (uc === 'getIcraTalepEvrakHazirla.uyap') { const t = JSON.parse(g.talepBilgileri); return talepUdf(d, d.evrakEksik ? t.slice(1) : d.evrakFazla ? t.concat(t[0]) : t); }
+      if (uc === 'getIcraTalepEvrakHazirla.uyap') { const t = JSON.parse(g.talepBilgileri); return talepUdf(d, d.evrakEksik ? t.slice(1) : d.evrakFazla ? t.concat(t[0]) : t, g.kisiKurumId, d.evrakZip); }
       if (uc === 'avukatIcraTalepEvrakiGonder.ajx') {
         const talepler = JSON.parse(g.talepBilgileri);
         s.gonderimler.push({ an: o.simdi(), no: d.no, form: g, talepler: talepler });
-        if (d.gonderim !== 'red' && d.gonderim !== 'kayip') d.evraklar.unshift({ tur: 'Avukat Portal Haciz Talebi', tarih: bugun(), talepler: talepler });
+        if (d.gonderim !== 'red' && d.gonderim !== 'kayip') d.evraklar.unshift({ tur: 'Avukat Portal Haciz Talebi', tarih: bugun(), talepler: talepler, borcluId: g.kisiKurumId });
         if (d.gonderim === 'red') return json({ type: 'error', message: 'Dosya durumu talebe uygun değil.' });
         if (d.gonderim === 'kayip' || d.gonderim === 'yanitsiz') return new Response('[Fiddler] ReadResponse() failed', { status: 504 });
         return json({ type: 'success', message: 'Evrak gönderildi. <b>İş emri no: 90000' + s.gonderimler.length + '</b>' });
@@ -104,7 +111,7 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
-  /* ===== test/test.js (eklenti 0.1.2, değiştirilmeden) ===== */
+  /* ===== test/test.js (eklenti 0.1.3, değiştirilmeden) ===== */
   function eklentiTesti(require, process, console) {
 /*
  * UYAP Haciz Talebi: testler
@@ -191,7 +198,7 @@ const testler = {
     esit('talep satırları portalın alanlarıyla', t.map(function (x) { return [x.id, x.talepKodu, x.talepAdi, x.sorguId, x.plaka, x.plakaYildizli, x.hacizSerhi, x.hacizSerhiText, x.masraf, x.fields.length]; }),
       [[0, 0, 'Araç Haczi Talebi', 0, 'SIFRELI:34ABC123', '34****23', 0, 'Haciz', 0, 2], [1, 0, 'Araç Haczi Talebi', 0, 'SIFRELI:06DNM45', '06****45', 0, 'Haciz', 0, 2]]);
     esit('form alanları', [f.dosyaId, f.kisiKurumId, f.tutar, f.talepGrupId, 'odemeTipi' in f, JSON.parse(f.items)[0].tur, JSON.parse(f.items)[0].fileId, f.file_1.name], ['id-2030/1', '501', '0', '0', false, 'ICR_AVUKAT_PORTAL_HACIZ_TALEP', 1, 'Talep.udf']);
-    esit('gönderilen dosya UDF (zip)', [f.__bayt[0], f.__bayt[1]], [0x50, 0x4B]);
+    esit('gönderilen dosya portalın verdiği evrak (düz XML)', new TextDecoder().decode(f.__bayt.slice(0, 5)), '<?xml');
     const b = k.portal.istekler.filter(function (x) { return x.uc === GONDER; })[0].basliklar;
     esit('denetim başlıkları', [b['X-Dosya-No'], b['X-Birim-Id'], decodeURIComponent(b['X-Borclu']), 'Content-Type' in b], ['2030%2F1', '77', 'AYŞE ÖRNEKSOY - 10000000146', false]);
     dogru('gönderim isteğinden önce kayda "gonderiliyor" yazılır', k.kayit.adimlar.indexOf('gonderiliyor,bekliyor') !== -1);
@@ -265,6 +272,73 @@ const testler = {
     esit('üçü de gönderilmez, üst üste üç hatada durur', [k.portal.gonderimler.length, k.motor.veri().isler.map(function (i) { return i.durum; }), k.motor.durum().durma.kod], [0, ['hata', 'hata', 'hata', 'bekliyor'], 'HATA']);
     dogru('neden yazılır', /araç sayısı tutmuyor/.test(ilk(k).not) && /dosya numarası tutmuyor/.test(k.motor.veri().isler[2].not));
   },
+  async 'evrak biçimleri: düz XML, zip, yarım, tanınmayan yanıt'() {
+    const bas = function (g) { return new TextDecoder('latin1').decode(g.form.__bayt.slice(0, 2)); };
+    const k = kurulum({ '2030/3': dosya({ araclar: ['34ABC123'] }), '2030/4': dosya({ araclar: ['34ABC123'], evrakZip: true }), '2030/7': dosya({ araclar: ['34ABC123'], evrakYarim: true }) }, { durum: ONAYLI });
+    k.motor.yukle([is('2030/3'), is('2030/4'), is('2030/7')]); await k.motor.baslat();
+    esit('düz XML ve zip geldiği gibi gönderilir, yarım evrak gönderilmez', [k.portal.gonderimler.map(bas), k.motor.veri().isler[2].durum, k.motor.veri().isler[2].not], [['<?', 'PK'], 'hata', 'Talep evrakı yarım geldi']);
+    const dene = async function (govde, basliklar) {
+      const y = kurulum({ '2030/8': dosya({ araclar: ['34ABC123'] }) }, { durum: ONAYLI, once: async function (uc) { if (uc === 'getIcraTalepEvrakHazirla.uyap') return new Response(govde, { headers: basliklar }); } });
+      y.motor.yukle([is('2030/8')]); await y.motor.baslat();
+      return [y.portal.gonderimler.length, ilk(y).durum, ilk(y).not || (y.motor.durum().durma || {}).kod];
+    };
+    esit('tanınmayan yanıtın ne olduğu yazılır', await dene('Talep oluşturulamadı', { 'Content-Type': 'text/plain' }), [0, 'hata', 'UYAP evrak yerine başka bir yanıt verdi (durum 200 · text/plain · 22 bayt · Talep oluşturulamadı)']);
+    esit('başlıktaki hata yazılır', await dene('', { 'Error-Code': 'FRM_GNL_10001', 'Error-Msg': encodeURIComponent('Plaka bilgisi hatalı') }), [0, 'hata', 'Plaka bilgisi hatalı (FRM_GNL_10001)']);
+    esit('başlıktaki güvenlik doğrulaması durdurur', await dene('', { 'Error-Code': 'PRTL_GNL_100063' }), [0, 'bekliyor', 'CAPTCHA']);
+    esit('oturum hatası XML\'i evrak sanılmaz', await dene('<?xml version="1.0"?><root><error>nosessionobject</error></root>'), [0, 'bekliyor', 'OTURUM']);
+  },
+  async 'aynı dosyada birden çok borçlu'() {
+    const ortak = [{ ada: 5, parsel: 7, tasinmazId: 77 }], B = [{ id: 1, ad: 'AYŞE ÖRNEKSOY', no: '10000000146', tasinmazlar: ortak }, { id: 2, ad: 'VELİ ÖRNEKSOY', no: '10000000214', araclar: ['34ABC123'], tasinmazlar: ortak }, { id: 3, ad: 'CAN ÖRNEKSOY', no: '10000000382', araclar: ['06DNM45'], tasinmazlar: ortak }];
+    const D = function (o) { return { '2030/50': Object.assign({ borclular: B, kesin: [1, 2, 3], evraklar: [] }, o) }; };
+    const L = [is('2030/50', ['tasinmaz'], 'Ayşe Örneksoy'), is('2030/50', ['arac', 'tasinmaz'], 'Veli Örneksoy'), is('2030/50', ['arac', 'tasinmaz'], 'Can Örneksoy')];
+    const ozet = function (k) { return k.portal.gonderimler.map(function (g) { return g.form.kisiKurumId + ':' + g.talepler.map(function (t) { return t.talepKodu; }).join(); }); };
+    const k = kurulum(D(), { durum: ONAYLI }); k.motor.yukle(L); await k.motor.baslat();
+    esit('her borçluya kendi talebi, ortak taşınmaz her birinde', ozet(k), ['1:2', '2:0,2', '3:0,2']);
+    k.motor.temizle(); k.portal.dosyalar['2030/50'].hak = 5; k.motor.yukle(L); await k.motor.baslat();
+    esit('ikinci kez hiçbirine gitmez', [ozet(k).length, k.motor.veri().isler.map(function (i) { return i.kod; })], [3, ['ZATEN_VAR', 'ZATEN_VAR', 'ZATEN_VAR']]);
+    /* Hak bitince üçüncü borçlu ertesi güne kalır; o arada öteki borçluların şerhi gelmiştir */
+    const e = kurulum(D({ hak: 3 }), { durum: ONAYLI }); e.motor.yukle(L); await e.motor.baslat();
+    esit('hak yetmeyen borçlu ertelenir', [ozet(e), e.motor.durum().durma.kod], [['1:2', '2:0,2'], 'ERTELENEN']);
+    e.saat.an += 24 * 3600000; e.portal.dosyalar['2030/50'].hak = 5;
+    e.portal.dosyalar['2030/50'].evraklar.unshift({ tur: 'Taşınmaz Şerh Ekleme Cevap Evrakı', tarih: '08/01/2030' }, { tur: 'Taşıt Mahrumiyet Ekleme/Kaldırma Evrakı', tarih: '08/01/2030' });
+    await e.motor.baslat();
+    esit('başka borçlunun şerhi üçüncüyü engellemez', ozet(e), ['1:2', '2:0,2', '3:0,2']);
+    const s = kurulum(D({ evraklar: [{ tur: 'Taşınmaz Şerh Ekleme Cevap Evrakı', tarih: '02/01/2030' }] }), { durum: ONAYLI }); s.motor.yukle(L.slice(0, 1)); await s.motor.baslat();
+    esit('kimin olduğu bilinmeyen eski şerh engeller ve söylenir', [ozet(s), ilk(s).kod, /3 borçlu var/.test(ilk(s).not)], [[], 'ZATEN_VAR', true]);
+    const m = kurulum(D({ evraklar: [{ tur: 'Avukat Portal Haciz Talebi', tarih: '04/01/2030', borcluId: 2, talepler: [{ plaka: 'SIFRELI:34ABC123' }] }] }), { durum: ONAYLI }); m.motor.yukle(L); await m.motor.baslat();
+    esit('elle gönderilmiş talep yalnız kendi borçlusunu engeller', ozet(m), ['1:2', '2:2', '3:0,2']);
+    esit('borçlu ayrımı: numara ya da ad; okunamayan aynı sayılır', [H.ayniBorcluMu({ borclu: 'X Y', borcluNo: '10000000146' }, B[0]), H.ayniBorcluMu({ borclu: 'AYŞE ÖRNEKSOY', borcluNo: '' }, B[0]), H.ayniBorcluMu({ borclu: '', borcluNo: '' }, B[0]), H.ayniBorcluMu({ borclu: 'VELİ ÖRNEKSOY', borcluNo: '10000000214' }, B[0])], [true, true, true, false]);
+    const alti = [1, 2, 3, 4, 5, 6].map(function (n) { return { id: n, ad: 'ÖRNEK' + 'ABCDEF'[n - 1] + ' DENEMEOĞLU', no: '1000000000' + n, araclar: ['34ABC10' + n] }; });
+    const a = kurulum({ '2030/51': { borclular: alti, kesin: [1, 2, 3, 4, 5, 6], evraklar: [], hak: 6 } }, { durum: ONAYLI }); a.motor.yukle(alti.map(function (b) { return is('2030/51', ['arac'], b.ad); })); await a.motor.baslat();
+    esit('altı borçlu: altısına da gider', ozet(a), ['1:0', '2:0', '3:0', '4:0', '5:0', '6:0']);
+  },
+  async '"Yalnız dene": hiçbir gönderim isteği gitmez'() {
+    const say = function (k, u) { return k.uclar().filter(function (x) { return x === u; }).length; };
+    const D = function () { return { '2030/52': dosya({ araclar: ['34ABC123'], masraf: 7.5 }), '2030/53': dosya({ araclar: ['34ABC123'], kesin: [] }), '2030/54': dosya({ araclar: ['06DNM45', '35XYZ99'] }) }; }, L = [is('2030/52'), is('2030/53'), is('2030/54')];
+    const k = kurulum(D()); k.motor.yukle(L); await k.motor.baslat(true);
+    esit('gönderim isteği yok, sonuçlar belli', [say(k, GONDER), k.motor.veri().isler.map(function (i) { return i.kod || i.durum; }), k.motor.gecmis().length], [0, ['denendi', 'KESINLESMEMIS', 'denendi'], 0]);
+    esit('durma nedeni; gönderim sayacı artmaz', [k.motor.durum().durma.kod, k.motor.durum().islenen, k.motor.veri().denenen], ['DENEME', 0, 3]);
+    esit('sonuç Excel\'inde açıkça yazar', k.motor.sonucSayfalari()[0].satirlar[1][5], 'HAZIR (DENEME, GÖNDERİLMEDİ)');
+    dogru('masraf durdurmaz, nota yazılır', /Masraf 7,50 TL/.test(ilk(k).not));
+    k.motor.ayarla({ enCokMasraf: 10 }); await k.motor.baslat();
+    esit('denemeden sonra gönderim: ilk talepten sonra yine kontrol için durur', [k.motor.durum().durma.kod, k.portal.gonderimler.length], ['KONTROL', 1]);
+    k.motor.kontrolOnayla(); await k.motor.baslat();
+    esit('kalan gider; kesinleşmemiş dosya gitmez; EGM sorgusu yinelenmez', [k.portal.gonderimler.map(function (g) { return g.no; }), say(k, EGM), say(k, 'ws_sorgu_bakiyesi.ajx')], [['2030/52', '2030/54'], 2, 2]);
+    const y = kurulum(D(), { durum: ONAYLI }); y.motor.yukle([is('2030/54')]); await y.motor.baslat(true); y.saat.an += 3 * 3600000; await y.motor.baslat();
+    esit('üç saat sonra sorgu yenilenir', [y.portal.gonderimler.length, say(y, EGM)], [1, 2]);
+    const n = kurulum(D(), { durum: ONAYLI, once: async function (u) { if (u === EGM) n.motor.duraklat(); } }); n.motor.yukle([is('2030/54')]); await n.motor.baslat(true);
+    esit('denemede duraklatma', [say(n, GONDER), n.motor.durum().durma.kod], [0, 'DURAKLATILDI']);
+  },
+  async 'son yüklenen liste geçerlidir'() {
+    const D = {}; ['56', '57', '58', '59'].forEach(function (n) { D['2030/' + n] = dosya({ araclar: ['34ABC1' + n] }); });
+    const k = kurulum(D, { durum: ONAYLI });
+    k.motor.yukle([is('2030/56'), is('2030/57'), is('2030/59')]);
+    esit('yenisinde olmayan bekleyenler çıkar', k.motor.yukle([is('2030/58'), is('2030/57')]), { eklenen: 1, yinelenen: 0, listede: 1, gonderilmis: 0, cikan: 2 });
+    esit('daire adı farklı yazılsa da aynı dosyadır', k.motor.yukle([Object.assign(is('2030/58'), { daire: DAIRE + ' İcra Dairesi' }), Object.assign(is('2030/57'), { daire: DAIRE + ' İcra Müdürlüğü' })]), { eklenen: 0, yinelenen: 0, listede: 2, gonderilmis: 0, cikan: 0 });
+    await k.motor.baslat();
+    esit('yalnız yeni listeye, yeni sırayla gider', k.portal.gonderimler.map(function (g) { return g.no; }), ['2030/58', '2030/57']);
+    esit('gönderilmiş satırlar yeni liste yüklenince durur', [k.motor.yukle([is('2030/56')]), k.motor.veri().isler.map(function (i) { return i.durum; })], [{ eklenen: 1, yinelenen: 0, listede: 0, gonderilmis: 0, cikan: 0 }, ['gonderildi', 'gonderildi', 'bekliyor']]);
+  },
   async 'gönderim sonuçları: ret, yanıtsız ama gitmiş, kayıp'() {
     const k = kurulum({ '2030/30': dosya({ araclar: ['34ABC123'], gonderim: 'red' }), '2030/31': dosya({ araclar: ['34ABC123'], gonderim: 'yanitsiz' }), '2030/32': dosya({ araclar: ['34ABC123'], gonderim: 'kayip' }), '2030/33': dosya({ araclar: ['34ABC123'] }) }, { durum: ONAYLI });
     k.motor.yukle([is('2030/30'), is('2030/31'), is('2030/32'), is('2030/33')]); await k.motor.baslat();
@@ -281,7 +355,7 @@ const testler = {
     k.motor.yukle(l); await k.motor.baslat();
     esit('ilk tur', k.motor.veri().isler.map(function (i) { return i.durum; }), ['hata', 'atlandi', 'gonderildi']);
     k.portal.dosyalar['2030/37'].gonderim = ''; k.portal.dosyalar['2030/38'].kesin = [501];
-    esit('ikisi sıraya döner, biri dönmez', k.motor.yukle(l), { eklenen: 0, yinelenen: 2, listede: 0, gonderilmis: 1 });
+    esit('ikisi sıraya döner, biri dönmez', k.motor.yukle(l), { eklenen: 0, yinelenen: 2, listede: 0, gonderilmis: 1, cikan: 0 });
     await k.motor.baslat();
     esit('ikinci tur', [k.motor.veri().isler.map(function (i) { return i.durum; }), k.portal.gonderimler.map(function (g) { return g.no; })], [['gonderildi', 'gonderildi', 'gonderildi'], ['2030/37', '2030/39', '2030/37', '2030/38']]);
   },
