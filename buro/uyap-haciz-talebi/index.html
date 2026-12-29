@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>UYAP Haciz Talebi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233b3f73'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root { --zemin: #f3f4f8; --kart: #ffffff; --cizgi: #dcdeea; --yazi: #1c2433; --soluk: #5a6078; --vurgu: #3b3f73; --vurgu-koyu: #2c2f57; --vurgu-acik: #ecedf7; --uyari: #8a5a00; --uyari-zemin: #fdf4e0; --uyari-cizgi: #ecd29a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.kap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+header { background: var(--vurgu); color: #fff; padding: 30px 0 28px; }
+header a.geri { display: inline-block; margin-bottom: 8px; color: #fff; opacity: .85; font-size: 13px; text-decoration: none; }
+header a.geri:hover, header a.geri:focus-visible { opacity: 1; text-decoration: underline; }
+h1 { margin: 0 0 8px; font-size: 26px; }
+header p { margin: 0; max-width: 700px; opacity: .92; }
+main.kap { padding-top: 22px; padding-bottom: 30px; }
+section { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+section.onemli { background: var(--uyari-zemin); border-color: var(--uyari-cizgi); }
+h2 { margin: 0 0 10px; font-size: 18px; }
+p { margin: 8px 0; }
+ol, ul { margin: 0; padding-left: 22px; }
+li { margin: 4px 0; }
+.yerimi { display: inline-block; margin: 6px 0 4px; padding: 9px 18px; border-radius: 8px; background: var(--vurgu); color: #fff; font-weight: 600; text-decoration: none; cursor: grab; }
+.yerimi:hover { background: var(--vurgu-koyu); }
+.yerimi:focus-visible { outline: 3px solid #b3b7e6; outline-offset: 2px; }
+.not { color: var(--soluk); font-size: 13.5px; }
+.tablo { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--cizgi); }
+th { color: var(--soluk); font-weight: 600; }
+td:first-child { font-weight: 600; }
+footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+<div class="kap">
+<a class="geri" href="../">← Büro Araçları</a>
+<h1>UYAP Haciz Talebi</h1>
+<p>Onaylanmış listedeki icra dosyalarına araç ve taşınmaz haczi talebini İmza Pro üzerinden sırayla gönderir. Göndermeden önce her dosyayı denetler, gönderdiği her talebin kaydını tutar. Tarayıcı eklentisinin siteden yüklenen sürümüdür; gönderim kodu eklentiyle aynıdır.</p>
+</div>
+</header>
+<main class="kap">
+
+<section class="onemli">
+<h2>Kullanmadan önce</h2>
+<ul>
+<li><strong>Bu araç UYAP'a gerçek haciz talebi gönderir. Gönderilen talep geri alınamaz.</strong> Talep, İmza Pro'da oturumu açık olan avukatın e-imzasıyla gider; listeyi başlatmadan önce avukat onaylamalıdır.</li>
+<li><strong>Erişim engeli riski vardır.</strong> Avukat Portal sözleşmesinin 4. maddesi robot yazılımla işlem yapmayı yasaklar; UYAP'ın 08.10.2026 duyurusu otomatik ve yoğun kullanımda erişimin kesileceğini söyler. Hiçbir bekleme ayarı engellenmeyeceğinizin güvencesi değildir. Araç otomasyonu gizlemez; engel ya da güvenlik doğrulaması görünce durur ve kendiliğinden yeniden başlamaz.</li>
+<li><strong>Gerçek gönderimle henüz doğrulanmadı.</strong> İstek biçimleri portalın ekran kodundan okundu ve sahte portalla denendi. Bu yüzden araç, ilk araç haczinden ve ilk taşınmaz haczinden sonra durur ve kontrol ister. İlk kullanımda bir iki dosyalık bir listeyle başlayın.</li>
+</ul>
+</section>
+
+<section>
+<h2>Kurulum (bir kez)</h2>
+<p>Aşağıdaki düğmeyi fareyle tutup Chrome'un yer imleri çubuğuna sürükleyin. Tıklamayın; bu sayfada çalışmaz.</p>
+<a class="yerimi" href="javascript:(function(){if(window.UyapHacizTalebi){window.UyapHacizTalebi.panel();return;}var s=document.createElement('script');s.src='https://tahirdogan.info/buro/uyap-haciz-talebi/bot.js?v='+Date.now();s.onerror=function(){alert('UYAP Haciz Talebi y\u00fcklenemedi. \u0130nternet ba\u011flant\u0131s\u0131n\u0131 kontrol edin; sayfa d\u0131\u015far\u0131dan betik y\u00fcklemeye izin vermiyor olabilir.');};document.body.appendChild(s);})();">UYAP Haciz Talebi</a>
+<p class="not">Yer imleri çubuğu görünmüyorsa Ctrl+Shift+B. Yer imi her tıklamada aracın güncel sürümünü bu siteden yükler; yeni sürüm çıkınca yer imini yenilemek gerekmez.</p>
+<p class="not">Bu tarayıcıda UYAP Haciz Talebi eklentisi kuruluysa yer imine gerek yoktur. Tıklanırsa site sürümü yüklenmez, eklentinin paneli açılır.</p>
+</section>
+
+<section>
+<h2>Kullanım</h2>
+<ol>
+<li>İmza Pro'ya girin, UYAP Avukat ana sayfası açılsın. Araç UYAP'ın kendi adresinde (avukat.uyap.gov.tr) çalışmaz: talebi imzalayan e-imza İmza Pro sunucusundadır.</li>
+<li>Yer imleri çubuğundaki <strong>UYAP Haciz Talebi</strong>'ne tıklayın. Sol altta panel açılır. Yer imine tıklamak hiçbir şey göndermez.</li>
+<li>Haciz listesi Excel'ini seçin.</li>
+<li><strong>Başlat</strong>'a basın. Araç kaç dosyaya ne gönderileceğini yazıp onay ister.</li>
+<li>İlk talepten sonra durur. UYAP'ta o dosyanın Evrak sekmesinden talebi açın; dosya, borçlu ve mallar doğruysa <strong>Kontrol ettim, sürdür</strong>'e basın. Aynı kontrol öteki mal türünün ilk talebinde bir kez daha istenir.</li>
+<li>Kalan dosyalar otomatik gider. Günlük sınır dolunca durur; ertesi gün İmza Pro'ya girip yer imine tıklayın ve <strong>Sürdür</strong>'e basın.</li>
+<li><strong>Sonucu indir</strong> sonuçları ve bütün gönderim kaydını Excel olarak verir.</li>
+</ol>
+<p class="not">Araç çalışırken İmza Pro sekmesini kapatmayın, yenilemeyin ve önde tutun; arka plandaki sekmeyi Chrome yavaşlatır. Sekme yenilenirse araç sayfadan gider: yer imine yeniden tıklayıp Sürdür'e basın.</p>
+</section>
+
+<section>
+<h2>Liste</h2>
+<p>Excel'de (.xlsx) beş sütun zorunludur; başka sütunlar da bulunabilir. Yalnız "Gönderilsin mi" sütununda EVET yazan satırlar alınır. Bu sütunu olmayan Excel kabul edilmez; böylece başka bir dosya listesi yanlışlıkla yüklenip bütün dosyalara talep gönderilemez.</p>
+<div class="tablo">
+<table>
+<tr><th>Sütun</th><th>Yazılacak değer</th><th>Örnek</th></tr>
+<tr><td>İcra Dairesi</td><td>Dairenin UYAP'taki adı. Benzer ad kabul edilmez.</td><td>Örnekköy 1. İcra Dairesi</td></tr>
+<tr><td>Dosya No</td><td>Yıl/sıra</td><td>2030/1234</td></tr>
+<tr><td>Borçlu</td><td>Haczin isteneceği borçlu. Dosyadaki borçluyla eşleşmezse gönderilmez.</td><td>Ayşe Örneksoy</td></tr>
+<tr><td>Haciz Türü</td><td>Araç, Taşınmaz ya da Araç + Taşınmaz</td><td>Araç + Taşınmaz</td></tr>
+<tr><td>Gönderilsin mi</td><td>EVET ya da HAYIR</td><td>EVET</td></tr>
+</table>
+</div>
+<p class="not">Plaka, ada ve parsel listeden alınmaz. Araç, göndermeden hemen önce EGM ve TAKBİS'i sorgular ve o anda borçlunun üzerinde görünen malları ister.</p>
+</section>
+
+<section>
+<h2>Her dosyada göndermeden önce bakılanlar</h2>
+<ul>
+<li>Dosya açık mı, borçlu listedekiyle aynı mı, takip o borçlu için kesinleşmiş mi.</li>
+<li>Dosyada aynı tür mal için haciz şerhi evrakı var mı; son 30 günde aynı tür mal için talep gönderilmiş mi.</li>
+<li>Ücretsiz sorgu hakkı yetiyor mu. Yetmiyorsa ücretli sorgu yapmaz, dosyayı ertesi güne bırakır.</li>
+<li>Talebin masrafı panelde yazılan sınırı aşıyor mu. Aşıyorsa göndermeden durur. Masraf İmza Pro bakiyesinden kesilir; sınır 0 TL gelir.</li>
+<li>UYAP'ın ürettiği talep evrakındaki dosya numarası, borçlu, araç sayısı, ada ve parsel istenenle aynı mı. Değilse göndermez.</li>
+</ul>
+<p>Bir talebe en çok 5 taşınmaz girer (portalın sınırı); kalanlar Not sütununa yazılır. Onlar için de talep isterseniz ertesi gün aynı listeyi yeniden yükleyin, araç yalnız kalanları ister. Haciz alacağa yetecek miktarla sınırlıdır (İİK 85); kalan taşınmazlara gerek olup olmadığına avukat karar verir.</p>
+</section>
+
+<section>
+<h2>Hız ve sınırlar</h2>
+<div class="tablo">
+<table>
+<tr><th>Ayar</th><th>Başlangıç değeri</th><th>Değiştirilebilir aralık</th></tr>
+<tr><td>İki dosya arası bekleme</td><td>8 saniye</td><td>3 saniye - 30 dakika</td></tr>
+<tr><td>Dosya içindeki istekler arası</td><td>8 saniye</td><td>3-60 saniye</td></tr>
+<tr><td>Günlük dosya sınırı</td><td>20</td><td>1-40</td></tr>
+<tr><td>Talep başına en çok masraf</td><td>0 TL</td><td>0-10.000 TL</td></tr>
+<tr><td>Çalışma saati</td><td>Hafta içi 09.00-17.30</td><td>Sabit</td></tr>
+</table>
+</div>
+<p>Bir dosya için UYAP'a yaklaşık 9 istek gider; 8 ve 8 saniyede bir dosya yaklaşık 1 dakika 20 saniye sürer. Panel, seçtiğiniz ayarın süresini yazar. Süreler araç çalışırken de değiştirilebilir.</p>
+<p>Büroda başka biri aynı anda işlem yapıyorsa araç 20 saniye bekleyip en çok iki kez yeniden dener, sürerse durur. Gönderim isteğini hiçbir koşulda kendiliğinden yinelemez.</p>
+</section>
+
+<section>
+<h2>Sonuçlar</h2>
+<div class="tablo">
+<table>
+<tr><th>Sonuç</th><th>Anlamı</th></tr>
+<tr><td>GÖNDERİLDİ</td><td>UYAP talebi aldı. Haczin işlendiği anlamına gelmez; birkaç gün sonra şerhi UYAP Sorgu Aracı'nın "Haciz tarihleri" sorgusuyla kontrol edin.</td></tr>
+<tr><td>GÖNDERİLMEDİ</td><td>Denetimlerden birine takıldı; nedeni yazar.</td></tr>
+<tr><td>HATA</td><td>UYAP hata verdi ya da talebi reddetti. Listeyi yeniden yükleyince yeniden denenir.</td></tr>
+<tr><td>BELİRSİZ: ELLE BAKIN</td><td>İstek gitti ama yanıt alınamadı. Talebin gidip gitmediğine UYAP İşlemlerim'den bakın. Araç bu dosyaya bir daha göndermez.</td></tr>
+</table>
+</div>
+<p class="not">Haczin üzerinden bir yıl geçmeden satış istenmezse haciz kalkar (İİK 106, 110). Haciz tarihlerini takip listesine işleyin.</p>
+</section>
+
+<section>
+<h2>Kayıt ve güvenlik</h2>
+<ul>
+<li>Liste ve gönderim kaydı yalnız o bilgisayardaki tarayıcıda, İmza Pro adresine bağlı tutulur; bu siteye gelmez. Araç kaydı okuyamazsa açılmaz, yazamazsa durur. Tarayıcı verilerini silmek kaydı da siler; arada bir "Sonucu indir" ile yedekleyin.</li>
+<li>Kayıt ve günlük sınır başka bilgisayarda, başka tarayıcıda ve eklentide görünmez. Orada ikinci talebi evrak listesi denetimi (haciz şerhi ve son 30 günün talepleri) engeller. Yine de bir listeyi tek bilgisayarda bitirin.</li>
+<li>Aynı hesapla başka bir toplu iş (UYAP Sorgu Aracı, Karar Sorgu, Konut Haczi Sorgu) çalışırken başlatmayın.</li>
+<li>İstekler yalnız İmza Pro'nun kendi adresine gider. Yer imine UYAP isteği görülmeyen bir sayfada tıklanırsa araç açılmadan önce sorar.</li>
+<li>Araç giriş yapmaz, parola ya da e-imza PIN'i istemez, güvenlik doğrulaması geçmez.</li>
+<li>İmza Pro http adresinden açılıyorsa Chrome inen Excel'i "onaylanmayan indirme" diye bekletebilir; "Sakla" deyin.</li>
+</ul>
+</section>
+
+</main>
+<footer class="kap">
+<p>Sürüm 0.1.2 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+</footer>
+</body>
+</html>
