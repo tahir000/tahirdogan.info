@@ -238,11 +238,14 @@
   const belgeler = { k1: await udf(kararA), t1: await udf('TEVZİ FORMU', tevziXml.slice(tevziXml.indexOf('<data>'), tevziXml.indexOf('</template>'))), g1: await udf('\tT.C.\n\tÖRNEK\n1. İCRA DAİRESİ\n\t2030/1234 ESAS\n\nİCRA TEVZİ BÜROSU\'NE\n\tMERKEZ / BAŞKA İL\n\nİLGİ\t: Talimat') };
   function taklit(evrakListesi, ayar) {
     ayar = ayar || {};
-    const gunluk = [];
+    const gunluk = [], adresler = [], basliklar = [];
     let bozuk = ayar.bozukIstek || 0;
     const yanit = function (govde, durum) { return { status: durum || 200, text: async function () { return typeof govde === 'string' ? govde : JSON.stringify(govde); }, arrayBuffer: async function () { return govde.buffer.slice(govde.byteOffset, govde.byteOffset + govde.byteLength); } }; };
     const getir = async function (url, s) {
       gunluk.push(url.replace(/\?.*$/, ''));
+      adresler.push(url.replace(/\?.*$/, '')); basliklar.push(Object.keys((s && s.headers) || {}).filter(function (h) { return /^X-/.test(h); }).join(','));
+      if (ayar.oturumYok) return yanit('<root><error>nosessionobject</error></root>', 401);
+      if (ayar.hataKodu) return yanit({ errorCode: ayar.hataKodu, error: 'Örnek hata' });
       if (bozuk > 0) { bozuk--; return yanit('[Fiddler] ReadResponse() failed', 504); }
       const g = s.body ? JSON.parse(s.body) : {};
       if (/avukat_mahkemeleri_sorgula/.test(url)) return yanit([{ birimAdi: 'Örnek 1. İcra Dairesi', birimId: 11 }, { birimAdi: 'Örnek 2. İcra Dairesi', birimId: 12 }]);
@@ -261,7 +264,8 @@
       if (m) return yanit(belgeler[decodeURIComponent(m[1])] || new Uint8Array([37, 80, 68, 70]));
       return yanit({}, 404);
     };
-    return { bag: KH.baglanti({ fetch: getir, onek: '/', aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1], pdfMetni: ayar.pdfMetni, ocr: ayar.ocr }), gunluk: gunluk };
+    /* ayar.konum verilirse yol öneki verilmez: bot önekleri ve başlıkları açıldığı adrese göre kendisi seçer */
+    return { bag: KH.baglanti({ fetch: getir, onek: ayar.konum ? null : '/', konum: ayar.konum, aralik: 0, uyu: async function () {}, yenidenDeneme: [1, 1], pdfMetni: ayar.pdfMetni, ocr: ayar.ocr }), gunluk: gunluk, adresler: adresler, basliklar: basliklar };
   }
   const uyapEvrak = function (e, id) { return { evrakId: id, tur: e.tur, aciklama: e.aciklama, sistemeGonderildigiTarih: e.tarih, onaylandigiTarih: e.tarih, gonderenYerKisi: e.gonderen, gonderenDosyaNo: e.gonderenDosyaNo, ekEvrakListesi: e.ekler ? e.ekler.map(function (y, i) { return { evrakId: y.evrakId, sira: i + 1, ekTuru: y.ad }; }) : e.ekTurleri ? [{ evrakId: 'ek', sira: 1, ekTuru: e.ekTurleri }] : [] }; };
   const s0 = await KH.dosyaSorgula(taklit([uyapEvrak(E.talep, 'a'), uyapEvrak(tensip('11/01/2030', 'Karar/Red', hEk), 'r')]).bag, { daire: 'Örnek 1. İcra Dairesi', no: '2030/1234' });
@@ -312,6 +316,35 @@
   let kod9 = '';
   try { await KH.dosyaSorgula(taklit(tumListe).bag, { daire: 'Örnek 9. İcra Dairesi', no: '2030/1234' }); } catch (h) { kod9 = h.kod; }
   esit('Listede olmayan icra dairesi atlanır', kod9, 'ATLA');
+
+  /* ---------- Çalışılan yer: UYAP Avukat Portal'ın kendi sayfası ya da İmza Pro köprüsü ---------- */
+  const uyapKonum = { hostname: 'avukat.uyap.gov.tr', host: 'avukat.uyap.gov.tr', origin: 'https://avukat.uyap.gov.tr', pathname: '/main/avukat/index' };
+  const kopruKonum = { hostname: '10.0.0.5', host: '10.0.0.5:3000', origin: 'http://10.0.0.5:3000', pathname: '/' };
+  esit('Ortam: avukat.uyap.gov.tr doğrudan sayılır, giriş sayfası tanınır; başka adres İmza Pro\'dur',
+    [KH.ortam(uyapKonum), KH.ortam({ hostname: 'AVUKAT.UYAP.GOV.TR', pathname: '/giris' }).girisSayfasi, KH.ortam(kopruKonum), KH.ortam({ hostname: 'sahteuyap.gov.tr.ornek.com' }).uyap, KH.ortam(null).uyap],
+    [{ uyap: true, ad: 'UYAP Avukat Portal (doğrudan)', girisSayfasi: false }, true, { uyap: false, ad: 'İmza Pro', girisSayfasi: false }, false, false]);
+  const tek = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }); };
+  const tU = taklit(tumListe, { konum: uyapKonum });
+  const sU = await KH.dosyaSorgula(tU.bag, k0);
+  esit('UYAP\'ta doğrudan: istekler kök yola gider, köprü başlığı eklenmez, sonuç aynıdır',
+    [tU.adresler, tek(tU.basliklar), sU.ozet.adim, sU.ozet.disler[0].sonuc, sU.ozet.talimatlar[0].dosyaNo],
+    [['/avukat_mahkemeleri_sorgula.ajx', '/search_phrase_detayli.ajx', '/list_dosya_evraklar.ajx', '/view_document_brd.uyap'], [''], 7, 'ONAYLANDI', '2030/321']);
+  const tI = taklit(tumListe, { konum: kopruKonum });
+  const sI = await KH.dosyaSorgula(tI.bag, k0);
+  esit('İmza Pro\'da: istekler köprü önekiyle gider, dosya istekleri köprü başlıklarını taşır',
+    [tek(tI.adresler.map(function (a) { return a.replace(/[^\/]+$/, ''); })), tI.basliklar[0], tI.basliklar[1], tI.basliklar[3], sI.ozet.adim],
+    [['/10.0.0.5:3000/'], '', 'X-Dosya-No,X-Birim-Turu2,X-Birim-Id,X-Birim-Adi,X-Borclu,X-Dosya-Durum', 'X-Dosya-No,X-Birim-Turu2,X-Birim-Id,X-Birim-Adi,X-Borclu,X-Dosya-Durum', 7]);
+  const durdu = async function (ayar) { try { await KH.dosyaSorgula(taklit(tumListe, Object.assign({ konum: uyapKonum }, ayar)).bag, k0); return 'durmadı'; } catch (h) { return h.kod || h.message; } };
+  esit('UYAP\'ta doğrudan: oturum yoksa (401, nosessionobject), güvenlik kodu ya da oturum hatası gelirse bot durur',
+    [await durdu({ oturumYok: true }), await durdu({ hataKodu: 'PRTL_GNL_100063' }), await durdu({ hataKodu: 'PRTL_GNL_100026' }), await durdu({ hataKodu: 'ORNEK_HATA' })],
+    ['OTURUM', 'CAPTCHA', 'OTURUM', 'Örnek hata (ORNEK_HATA)']);
+  const hataKodlu = function (kod, mesaj) { const h = new Error(mesaj); h.kod = kod; return h; };
+  esit('Durma mesajı: oturumda yeniden giriş, güvenlik kodunda elle sorgu, kısıtta bekleme, bağlantıda biraz sonra',
+    [KH.durmaMesaji(hataKodlu('OTURUM', 'Oturum kapanmış')), KH.durmaMesaji(hataKodlu('CAPTCHA', 'UYAP güvenlik doğrulaması istedi'), 'Banka cevaplarını sorgula'), /bir süre bekleyip kaldığı yerden/.test(KH.durmaMesaji(hataKodlu('KISIT', 'UYAP erişimi kısıtladı'))), /biraz sonra "Talimatı isimle ara" ile/.test(KH.durmaMesaji(hataKodlu('BAGLANTI', 'UYAP yanıt vermiyor'), 'Talimatı isimle ara'))],
+    ['Oturum kapanmış. Bot durdu; yeniden giriş yapıp kaldığı yerden devam edin (sonuçlar kayıtlı).',
+      'UYAP güvenlik doğrulaması istedi. Bot durdu; UYAP ekranında elle bir dosya sorgulayın, çıkan güvenlik kodunu girin; sonra "Banka cevaplarını sorgula" ile kaldığı yerden devam edin (sonuçlar kayıtlı).', true, true]);
+  const seri = KH.hataSayaci(), seriSonuc = [true, true, false, true, true, true, true, true].map(function (g) { return seri(g); });
+  esit('Art arda beş dosyada geçici hata gelirse bot durur; hatasız dosya sayacı sıfırlar', [seriSonuc, /^Art arda 5 dosyada hata alındı \(son hata: Örnek hata\)/.test(KH.seriMesaji('Örnek  hata'))], [[false, false, false, false, false, false, false, true], true]);
 
   /* ---------- Yalnız değişik iş kararı sorgusu (daha az istek) ---------- */
   const belgeSay = function (t) { return t.gunluk.filter(function (u) { return /view_document/.test(u); }).length; };
