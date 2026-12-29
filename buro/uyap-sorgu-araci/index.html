@@ -45,7 +45,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <div class="kap">
 <a class="geri" href="../">← Büro Araçları</a>
 <h1>UYAP Sorgu Aracı</h1>
-<p>Verilen dosya listesini İmza Pro üzerinden UYAP'ta sırayla sorgular; malvarlığı, tebligat durumu, maaş haczi tebligatı ve işveren cevabı, avans iadesi ve kapanma kontrolünü Excel'e döker. Büronun tarayıcı eklentisinin siteden yüklenen sürümüdür: kurulum gerektirmez, sorgu kodu eklentiyle aynıdır.</p>
+<p>Verilen dosya listesini UYAP Avukat Portal'da (doğrudan ya da İmza Pro üzerinden) sırayla sorgular; malvarlığı, tebligat durumu, maaş haczi tebligatı ve işveren cevabı, avans iadesi ve kapanma kontrolünü Excel'e döker. Büronun tarayıcı eklentisinin siteden yüklenen sürümüdür: kurulum gerektirmez, sorgu kodu eklentiyle aynıdır.</p>
 </div>
 </header>
 <main class="kap">
@@ -61,14 +61,37 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <section>
 <h2>Kullanım</h2>
 <ol>
-<li>İmza Pro'ya her zamanki gibi girin; UYAP Avukat ana sayfası açılsın.</li>
+<li>UYAP Avukat Portal'a girin: doğrudan <code>avukat.uyap.gov.tr</code> adresinden ya da her zamanki gibi İmza Pro'dan. Ana sayfa açılsın. Girişi siz yaparsınız; araç giriş yapmaz.</li>
 <li>Yer imleri çubuğundaki <strong>UYAP Sorgu Aracı</strong>'na tıklayın. Sağ altta panel açılır; "Sorgu Aracı" düğmesiyle kapatıp açabilirsiniz.</li>
 <li>Yapılacak sorguları işaretleyin. Panel ilk açıldığında malvarlığı kutuları (araç, tapu, banka, SGK) işaretlidir; gerekmiyorsa kaldırın.</li>
 <li>Sorgu listesini seçin: Sorgu Planlayıcı'nın plan Excel'i ya da içinde dosya numarası ve icra dairesi sütunu olan herhangi bir liste (.xlsx, .xls, .csv).</li>
 <li><strong>Başlat</strong>'a basın. Kalan süre panelde yazar. <strong>Duraklat</strong> ile durur, <strong>Sürdür</strong> ile kaldığı yerden devam eder.</li>
 <li>Bitince (ya da arada) <strong>Sonuç Excel'ini indir</strong>.</li>
 </ol>
-<p class="not">Sekme yenilenirse ya da kapanırsa araç sayfadan gider. İmza Pro'da yer imine yeniden tıklayın: liste ve alınmış sonuçlar durur, Sürdür'e basın. Liste ve sonuçlar o bilgisayardaki tarayıcıda, İmza Pro adresine bağlı tutulur; başka bilgisayarda ya da eklentide görünmez.</p>
+<p class="not">Sekme yenilenirse ya da kapanırsa araç sayfadan gider. Aynı sayfada yer imine yeniden tıklayın: liste ve alınmış sonuçlar durur, Sürdür'e basın. Liste ve sonuçlar o bilgisayardaki tarayıcıda, aracın açıldığı adrese (UYAP ya da İmza Pro) bağlı tutulur; başka bilgisayarda, öbür adreste ya da eklentide görünmez.</p>
+</section>
+
+<section>
+<h2>UYAP'ta doğrudan ya da İmza Pro'da (0.13.0)</h2>
+<p>Araç iki yerde de çalışır; sorgu kodu, bekleme süreleri ve durma kuralları aynıdır. Nerede çalıştığı panelin en üstünde yazar: "Bağlantı: UYAP Avukat Portal (doğrudan)" ya da "UYAP Avukat Portal (İmza Pro üzerinden)", yanında sürüm numarası.</p>
+<div class="tablo">
+<table>
+<tr><th></th><th>UYAP'ta doğrudan (avukat.uyap.gov.tr)</th><th>İmza Pro üzerinden</th></tr>
+<tr><td>Giriş</td><td>E-imza ya da e-Devlet ile siz girersiniz. Giriş sayfasında panel "UYAP'a henüz giriş yapılmamış" diye uyarır; giriş yapınca uyarı kalkar.</td><td>Büronun İmza Pro oturumu.</td></tr>
+<tr><td>Sorgular</td><td>Hepsi çalışır; PTT barkod sorgusu yoktur. Bundan "Tebligat durumu", "Maaş haczi tebligatı" ve tebligatla birlikte istenen "Kapanma kontrolü" etkilenir (aşağıda).</td><td>Hepsi.</td></tr>
+<tr><td>PTT barkod sorgusu</td><td>Yok: bu sorgu İmza Pro'nundur, UYAP'ın kendi sayfasında karşılığı yoktur.</td><td>Var.</td></tr>
+<tr><td>Liste ve sonuçlar</td><td>UYAP adresine bağlı tutulur.</td><td>İmza Pro adresine bağlı tutulur.</td></tr>
+</table>
+</div>
+<ul>
+<li><strong>PTT ile giden tebligatın sonucu UYAP'ta doğrudan okunamaz.</strong> "Tebligat durumu" sorgusu tebligatın tarihini ve barkodunu yazar; tebliğ mi iade mi olduğunu yazamaz. "Maaş haczi tebligatı" sorgusu işvereni, müzekkere tarihini, barkodu ve adresi okur, durumu "BARKOD SORGULANAMADI" yazar. İkisi de tebligattan sonraki 60 gün içinde dosyaya giren kâğıt tebliğ mazbatalarının sayısını ve tarihlerini ekler (en çok ilk dört tarih). Mazbata taranmış resimdir: hangisinin bu tebligata ait olduğu okunamaz, elle bakılır. E-tebligat sonuçları iki yerde aynıdır.</li>
+<li><strong>Kapanma kontrolü.</strong> Tebligat sorgusuyla birlikte istendiğinde haciz isteme süresi PTT'nin bildirdiği tebliğ tarihinden hesaplanır. UYAP'ta doğrudan çalışırken o tarih yoktur; süre, tek başına istendiğinde olduğu gibi en eski tebligat evrakının tarihinden hesaplanır ve süre sonu birkaç gün erken çıkabilir.</li>
+<li><strong>PTT sonucu gerekiyorsa</strong> aynı listeyi İmza Pro'da yeniden yükleyin. Bu site sürümünde iki adresin kaydı ayrıdır, liste orada baştan sorgulanır. Eklentide kayıt ortaktır: araç PTT'siz kalan tebligat sonuçlarını tanır ve aynı gün içinde yalnız onları yeniden sorgular.</li>
+<li>UYAP güvenlik kodu isterse araç durur. UYAP ekranında elle bir dosya sorgulayın, çıkan kodu kendiniz girin, sonra Sürdür'e basın. Araç kodu girmez.</li>
+<li>Aynı avukat hesabıyla UYAP'a doğrudan girmek büronun İmza Pro'daki ortak oturumunu düşürebilir (denenmedi). Büroda başkaları İmza Pro'da çalışırken dikkat edin.</li>
+<li>İki yerde aynı anda çalıştırmayın: UYAP aynı hesapla ikinci sorguyu reddeder.</li>
+<li class="uyari">UYAP'ın kendi adresinde çalışma (0.13.0) uydurma veriyle ve giriş yapılmamış canlı sayfada denendi; açık oturumla gerçek dosyada henüz çalıştırılmadı. İlk kullanımda iki üç dosyalık bir listeyle başlayın ve sonucu elle baktığınız bir dosyayla karşılaştırın.</li>
+</ul>
 </section>
 
 <section class="onemli">
@@ -78,6 +101,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>Araç, haktan düşen bir sorgudan önce dosyanın kalan hakkını UYAP'ın kendi sayacından okur. Hak bittiyse o kalemleri atlar ve nedenini yazar; ücretli sorgu başlatmaz.</li>
 <li>Paneldeki "Aynı dosyada günde 5 sorgudan sonrasına izin ver (sorgu başına 5 TL)" kutusu işaretlenirse hak bittikten sonra da sorgular; bu sorgular ücretlidir. Kutu kapalı gelir, gerekmedikçe açmayın.</li>
 <li>Yalnız gereken kalemi seçmek hakkı korur: örneğin yalnız "Tapu" işaretliyse her dosyada yalnız tapu sorgulanır.</li>
+<li><strong>SGK kamu çalışanı, firma ve alacaklı olduğu dosya sorgularının (0.11.0) haktan düşüp düşmediği henüz ölçülmedi.</strong> Düştükleri varsayılır: yalnız dosyada ücretsiz hak varken gönderilirler, hak bitmişse ya da sayaç okunamıyorsa yukarıdaki izin kutusu işaretli olsa bile ücretli başlatılmazlar. Araç, tapu ve banka ile birlikte istenirse hepsi aynı gün 5 hakka sığmayabilir; kalanı başka bir gün yalnız o kutuyu seçerek tamamlayın.</li>
 </ul>
 </section>
 
@@ -87,15 +111,20 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <table>
 <tr><th>Sorgu</th><th>Ne yapar</th><th>Ücretsiz hak</th></tr>
 <tr><td>Araç, Tapu, Banka</td><td>Borçlunun araç, taşınmaz ve banka kaydı var mı. Tek tek seçilebilir; "Malvarlığı" kutusu SGK ile birlikte dördünü birden açıp kapatır.</td><td>Düşer</td></tr>
-<tr><td>SGK / Maaş</td><td>Borçlunun SSK çalışan kaydı. Emekli, kamu, Bağ-Kur ve işyeri sorguları yoktur.</td><td>Düşmez</td></tr>
-<tr><td>Tebligat durumu</td><td>Borçluya giden son tebligatın barkodunu PTT'de sorgular; iadede MERNİS ya da MERSİS adresiyle karşılaştırır ve büronun tebligat şablonuna göre sıradaki işi önerir (21/2, 35, adres araştırması).</td><td>Düşmez. MERNİS adresi olmayan şahısta yapılan GİB ve İSKİ adres sorgularının düşüp düşmediği ölçülmedi; hak yoksa yapılmaz.</td></tr>
-<tr><td>Maaş haczi tebligatı</td><td>İşverene yazılan maaş haczi müzekkeresini bulur, yalnız ona ait tebligatı ayırır: tebliğ, iade, yolda ya da e-tebliğ mazbatası.</td><td>Düşmez</td></tr>
-<tr><td>Maaş haczi cevabı</td><td>İşverenin müzekkereye verdiği cevabı okur: kesinti yapılacak mı, haciz sırada mı, borçlu işten ayrılmış mı; net maaş, haciz sırası, önceki hacizler. Cevap yoksa kaç gündür beklendiği.</td><td>Düşmez</td></tr>
+<tr><td>SGK / Maaş</td><td>Borçlunun SSK çalışan kaydı; yanıtta varsa işyeri unvanı ve adresi. Emekli, Bağ-Kur ve işyeri sorguları yoktur; kamu çalışanı ayrı kutudur.</td><td>Düşmez</td></tr>
+<tr><td>Tebligat durumu</td><td>Borçluya giden son tebligatın barkodunu PTT'de sorgular; iadede MERNİS ya da MERSİS adresiyle karşılaştırır ve büronun tebligat şablonuna göre sıradaki işi önerir (21/2, 35, adres araştırması). PTT sorgusu yalnız İmza Pro üzerinden yapılır; UYAP'ta doğrudan çalışırken tarih, barkod ve dosyadaki mazbata tarihleri yazılır.</td><td>Düşmez. MERNİS adresi olmayan şahısta yapılan GİB ve İSKİ adres sorgularının düşüp düşmediği ölçülmedi; hak yoksa yapılmaz.</td></tr>
+<tr><td>Maaş haczi tebligatı</td><td>İşverene yazılan maaş haczi müzekkeresini bulur, yalnız ona ait tebligatı ayırır: tebliğ, iade, yolda ya da e-tebliğ mazbatası. PTT ile giden tebligatın sonucu yalnız İmza Pro üzerinden okunur.</td><td>Düşmez</td></tr>
+<tr><td>Maaş haczi cevabı</td><td>İşverenin müzekkereye verdiği cevabı okur: kesinti yapılacak mı, haciz sırada mı, borçlu işten ayrılmış mı; net maaş, haciz sırası, önceki hacizler. Cevap yoksa kaç gündür beklendiği. Taranmış (görüntü) cevabı tarama okuyucuyla (OCR) okur.</td><td>Düşmez</td></tr>
 <tr><td>Avans iadesi</td><td>Avans iade talebi gönderilmiş dosyada iade yapılmış mı: reddiyat makbuzu, kaynağı ve banka dekontu. Kapalı dosyada da bakar.</td><td>Düşmez</td></tr>
-<tr><td>Kapanma kontrolü</td><td>Borç ödenmiş mi (alacak kalemleri ile tahsilat karşılaştırılır) ve haciz isteme süresi (İİK 78) doluyor mu.</td><td>Düşmez</td></tr>
+<tr><td>Kapanma kontrolü</td><td>Borç ödenmiş mi (alacak kalemleri ile tahsilat karşılaştırılır) ve haciz isteme süresi (İİK 78) doluyor mu. Tebliğ tarihi tebligat sorgusunun PTT sonucundan alınır; yoksa en eski tebligat evrakının tarihi kullanılır.</td><td>Düşmez</td></tr>
+<tr><td>Haciz tarihleri (0.11.0)</td><td>Araç, taşınmaz, banka, maaş ve dosya alacağı haczinin tarihleri; dosyadaki haciz evraklarından okunur. Taşıt mahrumiyet evrakı açılıp ekleme mi kaldırma mı olduğuna, 89/1 ihbarnamesinin muhatabının banka olup olmadığına, "Haciz Karar Yazısı"nın maaş haczi olup olmadığına bakılır. Çok borçlu dosyada da çalışır.</td><td>Düşmez</td></tr>
+<tr><td>Kesinleşme durumu (0.11.0)</td><td>Takip açılış tarihi ve takibin kesinleşip kesinleşmediği (borçlu bazında). Kesinleşmemiş dosyada itiraz, yetkisizlik, durdurma ya da kesinleştirme evrakı varsa tarihiyle yazar. Çok borçlu dosyada da çalışır.</td><td>Düşmez</td></tr>
+<tr><td>SGK kamu çalışanı (0.11.0)</td><td>Borçlu kamu kurumunda çalışıyor mu: kurum, unvan, işe başlama tarihi.</td><td rowspan="3">Ölçülmedi. Yalnız ücretsiz hak varken yapılır; ücretli başlatılmaz.</td></tr>
+<tr><td>Firma sorgusu (0.11.0)</td><td>Borçlunun ortağı ya da yetkilisi olduğu firmalar; pasif firmalar ayrı sayılır.</td></tr>
+<tr><td>Alacaklı olduğu dosya (0.11.0)</td><td>Borçlunun alacaklı olduğu icra dosyaları: daire, numara, durum, açılış tarihi.</td></tr>
 </table>
 </div>
-<p class="not">Listede "Sorgu Türü" sütunu varsa o geçerlidir, kutular yalnız türü boş satırlarda kullanılır. Bu sütuna "Tapu", "Araç ve tapu", "Malvarlığı", "Tebligat", "Maaş haczi tebligatı", "Maaş haczi cevabı", "Maaş haczi tebligatı ve cevabı", "Avans iadesi", "Kapanma" yazılabilir. "Adres" ve "Safahat" yalnız bu sütundan istenebilir; safahat haktan düşer.</p>
+<p class="not">Listede "Sorgu Türü" sütunu varsa o geçerlidir, kutular yalnız türü boş satırlarda kullanılır. Bu sütuna "Tapu", "Araç ve tapu", "Malvarlığı", "Tebligat", "Maaş haczi tebligatı", "Maaş haczi cevabı", "Maaş haczi tebligatı ve cevabı", "Avans iadesi", "Kapanma", "Haciz tarihleri", "Kesinleşme durumu", "Kamu çalışanı", "Firma sorgusu", "Alacaklı olduğu dosya sorgusu" yazılabilir; birden çok sorgu virgülle ayrılır. "Adres" ve "Safahat" yalnız bu sütundan istenebilir; safahat haktan düşer.</p>
 </section>
 
 <section>
@@ -106,6 +135,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li>Liste yüklenince hangi sütunların okunduğu ve eklenmeyen satır sayısı panelde yazar. Excel "2024/5" gibi bir numarayı tarihe çevirmişse araç geri çevirir ve bildirir; kontrol edin.</li>
 <li>Seçim liste yüklenirken uygulanır. Aynı gün aynı listeyi başka bir kutuyla yeniden yükleyebilirsiniz: yalnız yeni seçilen sorgu yapılır, alınmış sonuçlar durur ve Excel'de aynı satırda birleşir.</li>
 <li>Avans iadesi için listede başlığında "talep tarihi" geçen bir sütun varsa okunur; talep evrakı dosyada bulunamazsa o tarih kullanılır.</li>
+<li>Büronun ana Excel'i (Birim, EsasNo, Borçlu ve sorgu sonucu sütunları) doğrudan liste olarak yüklenebilir. Sütunlardaki eski sonuçlar sorgu türü sanılmaz; yapılacak sorgular kutulardan seçilir. Yüklenen dosya değişmez.</li>
 </ul>
 </section>
 
@@ -116,6 +146,9 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <li><strong>Maaş Haczi Tebligatı</strong>: durum, tebliğ tarihi, iade ya da son işlem tarihi, işveren (müzekkere muhatabı), müzekkere tarihi, tebligat türü, barkod, tebligat adresi, işveren cevabı.</li>
 <li><strong>Maaş Haczi Cevabı</strong>: durum, cevap tarihi, cevap veren, net maaş, haciz sırası, önceki hacizler, işten ayrılış tarihi, cevabın özeti, müzekkere tarihi, cevapsız geçen gün.</li>
 <li><strong>Avans İadesi</strong>: durum, iade tarihi ve tutarı, alıcı, IBAN, banka dekontu (EFT), talep tarihi, talepten beri geçen gün, müdürlük kararı.</li>
+<li><strong>Ana Excel Sütunları</strong> (0.11.0): büronun ana Excel'iyle aynı 18 sütun, aynı sırada (Birim, EsasNo, Borçlu, Takip Açılış Tarihi, Durum, sorgu sonuçları ve haciz tarihleri), ardından Kontrol Tarihi ve Not. Dosya başına bir satır; sütun sütun ana Excel'e aktarılabilir. "ÖDEME PLANI OLANLAR" UYAP'ta olmadığı için boş kalır.</li>
+<li><strong>Haciz Tarihleri</strong> (0.11.0): kalem kalem haciz tarihi ve ayrıntısı (plakalar, taşınmazlar, 89/1 muhatapları, maaş haczinin işvereni, haczedilen dosyalar), banka dışı 89/1'ler, sınıflanmayan haciz evrakı.</li>
+<li><strong>Kesinleşme Durumu</strong> (0.11.0): takip açılış tarihi, durum, borçlu bazında durum, itiraz ve ilgili evrak.</li>
 </ul>
 <p class="not">Ayrıntı sayfaları yalnız o sorgu yapıldıysa eklenir. Liste yalnız maaş haczi ve avans iadesi sorgularından oluşuyorsa ayrıntı sayfaları öndedir. Listede olup sorgulanamayan dosya da nedeniyle bir satır alır.</p>
 
@@ -128,7 +161,7 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>YOLDA</td><td>PTT'de son işlem teslim ya da iade değil; son işlem ve tarihi yazılır.</td></tr>
 <tr><td>E-TEBLİGAT: MAZBATA YOK</td><td>E-tebligat çıkmış, sonrasında dosyaya e-tebliğ mazbatası gelmemiş.</td></tr>
 <tr><td>E-TEBLİGAT: MAZBATA EŞLEŞTİRİLEMEDİ</td><td>Sonrasında e-tebliğ mazbatası var ama bu tebligata ait olanı belirlenemedi; elle bakın.</td></tr>
-<tr><td>BARKOD SORGULANAMADI</td><td>Barkod okunamadı ya da PTT'de kaydı yok.</td></tr>
+<tr><td>BARKOD SORGULANAMADI</td><td>Barkod okunamadı, PTT'de kaydı yok ya da araç UYAP'ın kendi adresinde çalışıyor (PTT sorgusu yalnız İmza Pro'da var). Nedeni Not sütununda yazar.</td></tr>
 <tr><td>TEBLİGAT EVRAKI BULUNAMADI</td><td>Müzekkere yazılmış, 30 gün içinde ona ait tebligat evrakı yok.</td></tr>
 <tr><td>MÜZEKKERE BULUNAMADI</td><td>Maaş haczi talebi, tensibi ya da cevabı var; işverene yazılmış müzekkere bulunamadı.</td></tr>
 <tr><td>MAAŞ HACZİ EVRAKI YOK</td><td>Dosyada maaş haczine ait hiçbir evrak görülmedi.</td></tr>
@@ -144,13 +177,34 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <tr><td>İŞTEN AYRILMIŞ</td><td>Borçlu o işyerinden ayrılmış; yazıyorsa ayrılış tarihi.</td></tr>
 <tr><td>ÇALIŞMIYOR</td><td>Borçlu o işyerinin çalışanı değil, kaydı yok.</td></tr>
 <tr><td>KESİNTİ YAPILAMIYOR</td><td>Çalışıyor ama kesinti yapılamadığı bildirilmiş (ücretsiz izin, muvafakat yok gibi); nedeni özet sütununda.</td></tr>
-<tr><td>CEVAP VAR, ELLE OKUYUN</td><td>Maaş haczi cevabı gelmiş ama sonucu tanınmadı; özet sütunundaki metne ve evraka bakın.</td></tr>
-<tr><td>CEVAP VAR, OKUNAMADI</td><td>Cevap evrakı var ama metni okunamadı (taranmış görüntü ya da açılamayan evrak).</td></tr>
+<tr><td>CEVAP VAR, ELLE OKUYUN</td><td>Maaş haczi cevabı gelmiş ama sonucu tanınmadı; özet sütunundaki metne ve evraka bakın. Taranmış evrak orta güvenle okunduysa da bu yazılır (Not'ta olası sonuç söylenir).</td></tr>
+<tr><td>CEVAP VAR, OKUNAMADI</td><td>Cevap evrakı var ama okunamadı: tarama okuyucunun güvenle okuyamadığı görüntü (el yazısı, silik ya da düşük çözünürlüklü tarama), yalnız KEP kapağı olup eki okunamayan evrak ya da açılamayan biçim. Nedeni Not sütununda yazar.</td></tr>
 <tr><td>EVRAK MAAŞ HACZİ CEVABI DEĞİL</td><td>"Maaş Bilgisi Evrakı" adıyla kayıtlı evrak başka bir yazışmanın cevabı.</td></tr>
 <tr><td>CEVAP YOK</td><td>Maaş haczi talebi, tensibi ya da müzekkere var; cevap evrakı yok. Kaç gündür beklendiği yazılır.</td></tr>
 <tr><td>MAAŞ HACZİ EVRAKI YOK</td><td>Dosyada maaş haczine ait hiçbir evrak görülmedi.</td></tr>
 </table>
 </div>
+
+<h3>Maaş haczi cevabı: taranmış evrak (0.10.0)</h3>
+<ul>
+<li>Cevap evrakı taranmış görüntüyse (metni olmayan PDF, TIFF, JPEG, PNG) araç onu bu bilgisayarda çalışan tarama okuyucuyla (Tesseract'ın Türkçe modeli) okur. Baş aşağı ya da yan taranmış sayfayı çevirir; evrakın ilk üç sayfasına bakar.</li>
+<li>Okuyucu her sayfa için bir okuma güveni verir. <strong>Güven yüksekse (%80 ve üstü)</strong> sonuç öbür evraklardaki gibi doldurulur; Not sütununda "metni OCR ile okundu (güven %…)" yazar. Tutar, tarih ya da dosya numarası şüpheli okunduysa o hücre boş bırakılır ve Not'ta söylenir.</li>
+<li><strong>Güven ortaysa (%60 ile %79)</strong> sonuç kesin yazılmaz: durum "CEVAP VAR, ELLE OKUYUN" olur, özet OCR'ın okuduğu kadarıyla yazılır; net maaş, haciz sırası, önceki hacizler ve ayrılış tarihi yazılmaz. OCR bir sonuç çıkarabildiyse Not sütununda "olası sonuç" diye söylenir.</li>
+<li><strong>Güven düşükse</strong> (el yazısı, silik, eğik ya da düşük çözünürlüklü faks) satır "CEVAP VAR, OKUNAMADI" olur ve nedeni yazar.</li>
+<li>Asıl evrak yalnız KEP kapağıysa ekteki yazı aranır: PDF, UDF, Word (.docx), resim (TIFF, JPEG, PNG) ve e-Yazışma paketi (EYP) açılır. Okunabilir ek yoksa eklerin türü Not'ta yazar.</li>
+<li class="uyari">OCR harf ve rakam karıştırabilir. OCR ile okunan her satırda sonucu, tutarı ve tarihi evraktan doğrulayın.</li>
+<li>Okuma, tek sayfalık temiz taramada birkaç saniye, yoğun yazılı çok sayfalı taramada evrak başına bir dakikaya kadar sürer; taranmış cevabı çok olan listede toplam süre dakikalarca uzayabilir. İlk taranmış evrakta okuyucunun dosyaları (yaklaşık 12 MB) bu siteden bir kez iner.</li>
+</ul>
+
+<h3>Maaş sonucunu ana Excel'e yazma (0.12.0)</h3>
+<ul>
+<li>"SGK / Maaş" ve "SGK kamu çalışanı" kutularını işaretleyin, ana Excel'i liste olarak yükleyin, Başlat'a basın. İstediğiniz anda <strong>Maaş sonucunu ana Excel'e yaz</strong> düğmesine basıp ana Excel'i seçin: "MAAŞ SORGU UYAP" sütunu doldurulmuş bir kopyası iner; seçtiğiniz dosya değişmez.</li>
+<li><strong>Yeşil, "AKTİF MAAŞ VAR":</strong> SGK'nın son bildirim döneminin son günü sorgu gününden en çok 2 ay önce; kamu çalışanı kaydı varsa ve ayrıldığı yazmıyorsa da yeşildir.</li>
+<li><strong>Kırmızı, "AKTİF MAAŞ YOK":</strong> son dönem 2 aydan eski, işten çıkış tarihi var ya da SGK'da çalışan kaydı yok.</li>
+<li><strong>Renksiz:</strong> kapalı ya da kesinleşmemiş dosya, tüzel kişi, çok borçlu dosya, okunamayan yanıt. Bu, "maaşı yok" demek değildir.</li>
+<li>Maaş tutarı yazılmaz: UYAP'ın SGK ekranında tutar alanı yoktur; tutar işverenin maaş haczi cevabından öğrenilir. Dolu bir hücrenin üstüne ancak kesin (yeşil ya da kırmızı) sonuç yazılır.</li>
+<li>UYAP aynı borçlunun SGK sorgusunu 60 dakikada bir kez yapar (0.12.1). Sınıra takılan dosya için bir saat sonra listeyi yeniden yükleyin; yalnız o dosyalar yeniden sıraya girer.</li>
+</ul>
 
 <h3>Avans iadesi: durumlar</h3>
 <div class="tablo">
@@ -170,10 +224,10 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li>Her istek bir öncekinden en az 8 saniye sonra gider (panelden değişir, en az 3). Süre neredeyse tümüyle bu beklemedir: 4 yazılırsa süre yarıya iner, değişiklik çalışan listeye de hemen uygulanır.</li>
 <li>UYAP aynı avukat hesabıyla aynı anda ikinci sorguya izin vermez. Araç bu yanıtı alınca 20 saniye bekleyip en çok iki kez yeniden dener; sürerse durur. İşi iki sekmeye bölmek hızlandırmaz, ikisini de durdurur.</li>
-<li>UYAP güvenlik doğrulaması isterse, erişim reddedilirse ya da oturum kapanırsa hemen durur, kendiliğinden yeniden denemez. Yeniden giriş yapıp Sürdür'e basın.</li>
+<li>UYAP güvenlik doğrulaması isterse, erişim reddedilirse ya da oturum kapanırsa hemen durur, kendiliğinden yeniden denemez. Oturum kapandıysa yeniden giriş yapıp Sürdür'e basın; güvenlik kodu istendiyse UYAP ekranında elle bir dosya sorgulayıp kodu kendiniz girin, sonra Sürdür'e basın.</li>
 <li>Art arda 5 dosyada hata alırsa durur. Günlük dosya tavanı 500'dür (panelden değişir).</li>
 <li>Dosyayı önce açık, bulamazsa kapalı dosyalarda arar. Kapalı dosyada sorgu yapmaz, UYAP'taki durumunu yazar; tek istisna avans iadesidir.</li>
-<li>Çok borçlu dosyayı, listede bulunmayan daireyi ve aynı numarayla birden çok çıkan dosyayı atlar, nedenini yazar. Maaş haczi tebligatı ve cevabı çok borçlu dosyada da çalışır.</li>
+<li>Çok borçlu dosyayı, listede bulunmayan daireyi ve aynı numarayla birden çok çıkan dosyayı atlar, nedenini yazar. Maaş haczi tebligatı ve cevabı, haciz tarihleri ve kesinleşme durumu çok borçlu dosyada da çalışır.</li>
 </ul>
 </section>
 
@@ -181,9 +235,14 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <h2>Elle bakılması gerekenler</h2>
 <ul>
 <li class="uyari">Her sonuç taslaktır. "Elle bakın", "elle doğrulayın", "elle okuyun", "belirsiz", "okunamadı" ve "eşleştirilemedi" yazan satırlara dosyadan bakın.</li>
-<li class="uyari">Maaş haczi tebligatı, maaş haczi cevabı ve avans iadesi sorguları büroda indirilmiş gerçek evrakla ve uydurma veriyle denendi; gerçek oturumda henüz çalıştırılmadı. İlk kullanımda birkaç dosyanın sonucunu elle karşılaştırın.</li>
-<li class="uyari">Site sürümünün sorgu kodu eklentiyle aynıdır, ancak yer imiyle yüklenen hali gerçek İmza Pro oturumunda henüz denenmedi. İlk kullanımda birkaç dosyalık bir listeyle başlayın.</li>
-<li>Maaş haczi cevabında işten ayrılma, çalışmama ve kesinti yapılamama cevaplarının gerçek örneği görülmedi; tanınmayan cevap "CEVAP VAR, ELLE OKUYUN" olur. Taranmış cevap okunamaz. Kalemin banka ya da 89/1 cevabı adıyla kaydettiği maaş haczi cevabı bulunamaz.</li>
+<li class="uyari">Maaş haczi tebligatı, maaş haczi cevabı ve avans iadesi sorguları büroda indirilmiş gerçek evrakla ve uydurma veriyle denendi, eklentiyle gerçek oturumda da toplu çalıştırıldı (Aralık 2026). Sonuçlar yine taslaktır; birkaç dosyanın sonucunu elle karşılaştırın.</li>
+<li class="uyari">Tarama okuyucu (0.10.0) uydurma taramalarla ve büroda indirilmiş gerçek taranmış evrakla denendi; gerçek oturumda henüz çalıştırılmadı. OCR ile okunan satırları evraktan doğrulayın.</li>
+<li class="uyari">SGK kamu çalışanı, firma ve alacaklı olduğu dosya sorguları (0.11.0) gerçek oturumda henüz hiç çalıştırılmadı; yanıt biçimleri portalın ekran kodundan yazıldı. Yanıt tanınmazsa "yok" yazılmaz, "Yanıt biçimi henüz doğrulanmadı" yazılır. İlk kullanımda birkaç dosyanın sonucunu portaldaki ekranla karşılaştırın.</li>
+<li class="uyari">Haciz tarihleri (0.11.0) büroda indirilmiş gerçek haciz evrakıyla ve uydurma veriyle denendi; gerçek oturumda henüz çalıştırılmadı. Tarih, evrakın UYAP'taki tarihidir: haczin istendiği ya da şerhin eklendiği gün. Bankanın cevabı, tapunun şerhi işleyip işlemediği ve bloke tutarı okunmaz. Taşıt mahrumiyet kaldırma evrakının gerçek örneği görülmedi.</li>
+<li class="uyari">Kesinleşme durumunda "itirazlı", "yetkisizlik" ya da "kesinleştirme atıldı" kararını avukat verir: araç yalnız UYAP'ın kesinleşen borçlu kaydını ve ilgili evrakın varlığını gösterir.</li>
+<li class="uyari">Site sürümünün sorgu kodu eklentiyle aynıdır, ancak yer imiyle yüklenen hali gerçek oturumda (İmza Pro'da da UYAP'ın kendi adresinde de) henüz denenmedi. İlk kullanımda birkaç dosyalık bir listeyle başlayın.</li>
+<li class="uyari">Maaş sonucunu ana Excel'e yazma (0.12.0) uydurma veriyle denendi; SGK yanıtındaki dönem alanı ve "kayıt yok" yanıtı gerçek oturumda görüldü (Aralık 2026). Yazılan sonucu birkaç dosyada portaldaki ekranla karşılaştırın.</li>
+<li>Maaş haczi cevabında işten ayrılma, çalışmama ve kesinti yapılamama cevaplarının gerçek örneği görülmedi; tanınmayan cevap "CEVAP VAR, ELLE OKUYUN" olur. El yazısıyla doldurulmuş ya da çok silik taranmış cevap okunamaz. Kalemin banka ya da 89/1 cevabı adıyla kaydettiği maaş haczi cevabı bulunamaz.</li>
 <li>Tebligat adresleri yazımca birebir tutmuyorsa araç kesin "aynı" demez, "benziyor, elle karşılaştırın" yazar.</li>
 <li>Kapanma kontrolündeki toplam, takipten sonra işleyen faizi içermez; kesin tutar için dosya hesabına bakın. İtiraz, dava ve taksit süreleri bir yıllık haciz isteme süresine katılmaz; araç bunları bilemez.</li>
 <li>Panelde "Tanı kaydını indir" düğmesi, biçimi tanınmayan yanıtların yalnız alan adlarını ve evrak türü adlarını içeren bir dosya indirir; kişi ya da dosya bilgisi içermez. Yanlış sonuç gördüğünüzde bu dosya düzeltme için kullanılır.</li>
@@ -195,9 +254,9 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <ul>
 <li>Kurulum yoktur: yer imi aracı her tıklamada bu siteden yükler. Eklenti ise sayfaya kendiliğinden yerleşir ve elle güncellenir.</li>
 <li>Sorgu, okuma ve Excel kodu eklentiyle aynı dosyalardır; site sürümü onlardan üretilir.</li>
-<li>Liste ve sonuçlar eklentinin deposu yerine İmza Pro sayfasının tarayıcı veritabanında tutulur. Eklentide yüklü bir liste site sürümünde görünmez, tersi de öyle.</li>
-<li>Yer imine UYAP Avukat Portal ya da İmza Pro'ya benzemeyen bir sayfada tıklanırsa araç açılmadan önce sorar: listedeki bilgiler açık sayfanın adresine istek olarak gittiği için yanlış sitede çalıştırılmamalıdır.</li>
-<li>Site sürümü İmza Pro içindir. Doğrudan UYAP'ın kendi adresinde yer imiyle denenmedi; orada eklentiyi kullanın.</li>
+<li>Liste ve sonuçlar eklentinin deposu yerine açık sayfanın (UYAP ya da İmza Pro) tarayıcı veritabanında tutulur. Eklentide yüklü bir liste site sürümünde görünmez, tersi de öyle. Eklentide liste iki adreste ortaktır; site sürümünde her adresin kaydı ayrıdır.</li>
+<li>Yer imine UYAP Avukat Portal ya da İmza Pro'ya benzemeyen bir sayfada tıklanırsa araç açılmadan önce sorar: listedeki bilgiler açık sayfanın adresine istek olarak gittiği için yanlış sitede çalıştırılmamalıdır. UYAP'ın kendi adresinde sormadan açılır.</li>
+<li>Tarama okuyucu eklentide eklentinin kendi klasöründen, site sürümünde bu siteden yüklenir. Site sürümünde ilk taranmış evrak okunurken internet gerekir; okuma yine tarayıcının içinde yapılır.</li>
 </ul>
 </section>
 
@@ -205,16 +264,17 @@ footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
 <h2>Güvenlik ve sınırlar</h2>
 <ul>
 <li>Araç yalnız sorgular: dosya arar, borçlu sorgularını, evrak listesini ve evrakları okur. Talep göndermez, ücret yatırmaz, giriş yapmaz, güvenlik doğrulaması geçmez.</li>
-<li>Liste, sonuçlar ve inen Excel tarayıcıdan dışarı gönderilmez; bu siteye de gelmez. İstekler yalnız açık İmza Pro sayfasının kendi adresine gider.</li>
+<li>Liste, sonuçlar ve inen Excel tarayıcıdan dışarı gönderilmez; bu siteye de gelmez. İstekler yalnız aracın açıldığı sayfanın (UYAP Avukat Portal ya da İmza Pro) kendi adresine gider.</li>
+<li>Taranmış evrak bu bilgisayarda okunur: tarama okuyucu tarayıcının içinde çalışır, evrakın görüntüsü ve okunan metin hiçbir yere gönderilmez. Bu siteden yalnız okuyucunun program dosyaları ve Türkçe dil verisi iner.</li>
 <li>Aynı hesapla başka bir toplu sorgu (Karar Sorgu, Konut Haczi Sorgu ya da başka bir bilgisayardaki UYAP Sorgu Aracı) çalışırken başlatmayın.</li>
-<li>Araç çalışırken aynı sekmede İmza Pro'dan çıkış yapmayın, sekmeyi yenilemeyin.</li>
+<li>Araç çalışırken aynı sekmede UYAP'tan ya da İmza Pro'dan çıkış yapmayın, sekmeyi yenilemeyin.</li>
 <li>İmza Pro http adresinden açılıyorsa Chrome inen Excel'i "onaylanmayan indirme" diye bekletebilir; "Sakla" deyin.</li>
 </ul>
 </section>
 
 </main>
 <footer class="kap">
-<p>Sürüm 0.9.1 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+<p>Sürüm 0.13.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
 </footer>
 </body>
 </html>
