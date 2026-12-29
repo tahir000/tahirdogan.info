@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src blob: data:">
+<meta name="robots" content="noindex">
+<title>UYAP Sorgu Aracı: tarama okuyucu</title>
+</head>
+<body>
+<p>UYAP Sorgu Aracı'nın tarama okuyucusu. Bu sayfa tek başına bir iş yapmaz; aracın içinde, görünmeyen bir çerçevede açılır ve kendisine verilen taranmış evrakın metnini bu bilgisayarda okur. Evrakı hiçbir yere göndermez.</p>
+<script src="tesseract.min.js"></script>
+<script src="tiff.js"></script>
+<script type="module" src="cerceve.mjs"></script>
+</body>
+</html>
