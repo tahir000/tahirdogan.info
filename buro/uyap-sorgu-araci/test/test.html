@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow">
 <title>UYAP Sorgu Aracı testleri</title>
 <style>
@@ -14,11 +14,12 @@ pre { margin: 4px 0 8px; padding: 8px 10px; background: #f6f1f1; border-radius: 
 </head>
 <body>
 <h1>UYAP Sorgu Aracı testleri</h1>
-<p>Siteden yüklenen <code>bot.js</code>, eklentinin kendi testleriyle sınanır. UYAP'a bağlanmaz; bütün veriler uydurmadır.</p>
+<p>Siteden yüklenen <code>bot.js</code>, eklentinin kendi testleriyle sınanır; sonda tarama okuyucu (OCR) uydurma bir yazıyla canlı denenir. UYAP'a bağlanmaz; bütün veriler uydurmadır.</p>
 <p id="ozet">Çalışıyor…</p>
 <ol id="sonuc"></ol>
 <script src="ayar.js"></script>
 <script src="../bot.js"></script>
+<script src="../ocr/tiff.js"></script>
 <script src="testler.js"></script>
 </body>
 </html>
