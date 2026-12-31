@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Araç Yakalama Sorgu</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233b3f73'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root { --zemin: #f3f4f8; --kart: #ffffff; --cizgi: #dcdeea; --yazi: #1c2433; --soluk: #5a6078; --vurgu: #3b3f73; --vurgu-koyu: #2c2f57; --vurgu-acik: #ecedf7; --uyari: #8a5a00; --uyari-zemin: #fdf4e0; --uyari-cizgi: #ecd29a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.kap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+header { background: var(--vurgu); color: #fff; padding: 30px 0 28px; }
+header a.geri { display: inline-block; margin-bottom: 8px; color: #fff; opacity: .85; font-size: 13px; text-decoration: none; }
+header a.geri:hover, header a.geri:focus-visible { opacity: 1; text-decoration: underline; }
+h1 { margin: 0 0 8px; font-size: 26px; }
+header p { margin: 0; max-width: 700px; opacity: .92; }
+main.kap { padding-top: 22px; padding-bottom: 30px; }
+section { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+section.onemli { background: var(--uyari-zemin); border-color: var(--uyari-cizgi); }
+h2 { margin: 0 0 10px; font-size: 18px; }
+p { margin: 8px 0; }
+ol, ul { margin: 0; padding-left: 22px; }
+li { margin: 4px 0; }
+.yerimi { display: inline-block; margin: 6px 0 4px; padding: 9px 18px; border-radius: 8px; background: var(--vurgu); color: #fff; font-weight: 600; text-decoration: none; cursor: grab; }
+.yerimi:hover { background: var(--vurgu-koyu); }
+.yerimi:focus-visible { outline: 3px solid #b3b7e6; outline-offset: 2px; }
+.not { color: var(--soluk); font-size: 13.5px; }
+.tablo { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--cizgi); }
+th { color: var(--soluk); font-weight: 600; }
+td:first-child { font-weight: 600; }
+footer { padding-bottom: 30px; color: var(--soluk); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+<div class="kap">
+<a class="geri" href="../">← Büro Araçları</a>
+<h1>Araç Yakalama Sorgu</h1>
+<p>Yakalama talebi gönderilmiş icra dosyalarında aracın yakalanıp yakalanmadığını UYAP Avukat Portal'dan sorgular. Yakalanan aracın otoparkını, tarihini ve teslim durumunu Excel'e döker. Yalnız sorgular.</p>
+</div>
+</header>
+<main class="kap">
+
+<section>
+<h2>Kurulum (bir kez)</h2>
+<p>Aşağıdaki düğmeyi fareyle tutup Chrome'un yer imleri çubuğuna sürükleyin. Tıklamayın; bu sayfada çalışmaz.</p>
+<a class="yerimi" href="javascript:(function(){if(window.AracYakalamaSorgu){window.AracYakalamaSorgu.panel();return;}var s=document.createElement('script');s.src='https://tahirdogan.info/buro/arac-yakalama-sorgu/bot.js?v='+Date.now();s.onerror=function(){alert('Ara\u00e7 Yakalama Sorgu y\u00fcklenemedi. \u0130nternet ba\u011flant\u0131s\u0131n\u0131 kontrol edin.');};document.body.appendChild(s);})();">Araç Yakalama Sorgu</a>
+<p class="not">Yer imleri çubuğu görünmüyorsa Ctrl+Shift+B. Yer imi her tıklamada güncel sürümü yükler; yenilemek gerekmez.</p>
+</section>
+
+<section>
+<h2>Kullanım</h2>
+<ol>
+<li><strong>avukat.uyap.gov.tr</strong> adresinden giriş yapın, ana sayfa açılsın. İmza Pro üzerinden de çalışır.</li>
+<li>Yer imleri çubuğundan <strong>Araç Yakalama Sorgu</strong>'ya tıklayın. Sol altta panel açılır.</li>
+<li>Yakalama talebi gönderilmiş dosyaların Excel'ini seçin.</li>
+<li><strong>Başlat</strong>'a basın. İlk kullanımda "Bu seferde en çok dosya" kutusuna 2-3 yazıp sonucu UYAP ekranıyla karşılaştırın.</li>
+<li><strong>Excel'i indir</strong> sonucu verir. Yarım kalan listede de indirilebilir.</li>
+</ol>
+<p class="not">Çalışırken UYAP sekmesini yenilemeyin, önde tutun ve aynı hesapla başka toplu sorgu çalıştırmayın. Oturum düşerse yeniden giriş yapıp yer imine tıklayın, aynı Excel'i seçin; kaldığı dosyadan sürer.</p>
+</section>
+
+<section>
+<h2>Liste</h2>
+<div class="tablo">
+<table>
+<tr><th>Sütun</th><th>Gerekli mi</th><th>Ne işe yarar</th></tr>
+<tr><td>İcra Dairesi</td><td>Evet</td><td>Daire ve numara aynı hücrede de olabilir.</td></tr>
+<tr><td>Dosya No</td><td>Evet</td><td>2030/1234 biçiminde.</td></tr>
+<tr><td>Yakalama Talebi</td><td>Hayır</td><td>Varsa yalnız bu sütunu dolu olan satırlar alınır (EVET, tarih gibi). Boş, HAYIR ya da YOK yazan satır alınmaz. Sütun yoksa listedeki bütün dosyalar sorgulanır.</td></tr>
+<tr><td>Borçlu</td><td>Hayır</td><td>Çok borçlu dosyada yalnız bu borçluya bakılır; sorgu hakkından tasarruf eder.</td></tr>
+<tr><td>Plaka</td><td>Hayır</td><td>Yalnız bu araca bakılır.</td></tr>
+</table>
+</div>
+<p>Araç, hangi dosyada yakalama talebi gönderildiğini kendisi bulmaz: UYAP'ın evrak listesinde bu talebin adı "Avukat Portal Genel Talebi"dir, yakalama istendiği adından anlaşılmaz.</p>
+</section>
+
+<section>
+<h2>Bilgi nereden geliyor</h2>
+<p>UYAP'ta elle bakılan yerden: Borçlu Bilgileri › EGM-TNB › aracın mahrumiyet sorgusu › pencerenin altındaki <strong>Otoparka Çekilen Araç Bilgisi</strong>. Araç yakalanıp otoparka çekilince Emniyet kaydı oraya düşer.</p>
+</section>
+
+<section>
+<h2>Sonuçlar</h2>
+<div class="tablo">
+<table>
+<tr><th>Sonuç</th><th>Anlamı</th></tr>
+<tr><td>YAKALANDI</td><td>Araca ait otopark kaydı var. Çekilme nedeni ve teslim durumu sütunlarına bakın: araç başka bir nedenle çekilmiş ya da sonradan teslim edilmiş olabilir.</td></tr>
+<tr><td>ESKİ OTOPARK KAYDI: ELLE BAKIN</td><td>Otopark kaydı, bu dosyanın yakalama şerhinden önceki tarihli.</td></tr>
+<tr><td>YAKALANMADI</td><td>UYAP araca ait otopark kaydı bulunmadığını bildirdi.</td></tr>
+<tr><td>OTOPARK BİLGİSİ ALINAMADI</td><td>UYAP bilgiyi veremedi ya da araçların hepsine bakılamadı. Yakalanmadı anlamına gelmez; yeniden sorgulayın.</td></tr>
+<tr><td>ARAÇ KAYDI YOK</td><td>Borçlunun üzerinde araç görünmüyor.</td></tr>
+<tr><td>SORGU HAKKI BİTMİŞ</td><td>Dosyanın o günkü ücretsiz sorgu hakkı yetmedi. Başka gün yeniden başlatın.</td></tr>
+<tr><td>DOSYA KAPALI, DOSYA BULUNAMADI</td><td>Dosya kapalı ya da giriş yapan avukatın hesabında görünmüyor.</td></tr>
+<tr><td>SORGULANAMADI, HATA</td><td>Nedeni Not sütununda yazar.</td></tr>
+</table>
+</div>
+<p>Excel'de üç sayfa vardır: <strong>Yakalananlar</strong>, <strong>Tüm Dosyalar</strong> (her araç bir satır) ve <strong>Özet</strong>. "Yakalama Şerhi (EGM)" sütunu, araçta bu dosyadan konmuş yakalama şerhinin görünüp görünmediğini yazar. "Görünmüyor" ise talep henüz işlenmemiş olabilir.</p>
+</section>
+
+<section class="onemli">
+<h2>Sorgu hakkı, hız ve erişim</h2>
+<ul>
+<li>Her borçlunun araç sorgusu, dosyanın ücretsiz sorgu haklarından birini kullanır. Hak bitince araç durur; <strong>ücretli sorgu başlatmaz</strong>.</li>
+<li>Tek borçlu ve tek araçlı dosya 5 saniye beklemeyle yaklaşık yarım dakika sürer. Bekleme en az 3 saniyedir.</li>
+<li>Aynı gün sorgulanmış dosya yeniden sorgulanmaz. Ertesi gün aynı liste yüklenince yalnız yakalanmamış olanlar yeniden sorgulanır.</li>
+<li>Avukat Portal sözleşmesinin 4. maddesi robot yazılımla işlem yapmayı yasaklar; UYAP otomatik ve yoğun kullanımda erişimi kesebileceğini duyurdu. Araç bunu gizlemez, engel ya da güvenlik doğrulaması görünce durur. Listeleri küçük tutun.</li>
+</ul>
+</section>
+
+<section>
+<h2>Kayıt ve güvenlik</h2>
+<ul>
+<li>Excel ve sonuçlar bu siteye gelmez. Sonuçlar yalnız o tarayıcıda, aracı açtığınız sitenin (avukat.uyap.gov.tr ya da İmza Pro) deposunda durur; "Kayıtları sil" hepsini siler.</li>
+<li>Araç giriş yapmaz, parola istemez, talep göndermez.</li>
+</ul>
+</section>
+
+</main>
+<footer class="kap">
+<p>Sürüm 0.1.0 · Aralık 2026 · <a href="test/test.html">Testler</a></p>
+</footer>
+</body>
+</html>
